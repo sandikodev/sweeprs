@@ -52,12 +52,34 @@ pub(crate) fn parse_wsl_distro_lines(stdout: &str) -> Vec<String> {
         .collect()
 }
 
+pub(crate) fn probe_wsl_home_with_runner(
+    runner: &dyn TargetCommandRunner,
+    distro: &str,
+) -> Option<PathBuf> {
+    let out = runner
+        .run(
+            "wsl.exe",
+            &["-d", distro, "--", "sh", "-c", "printf %s \"$HOME\""],
+        )
+        .ok()?;
+    super::parse_guest_home_stdout(&out)
+}
+
 pub(crate) fn build_wsl_profile(
     spec: &str,
     distro: &str,
     env: &HashMap<String, String>,
+    home_override: Option<&std::path::Path>,
 ) -> TargetProfile {
-    let (home_dir, temp_dir, cache_dir) = unix_guest_dirs(env);
+    let (fallback_home, temp_dir, fallback_cache) = unix_guest_dirs(env);
+    let home_dir = home_override
+        .map(std::path::Path::to_path_buf)
+        .unwrap_or(fallback_home);
+    let cache_dir = if home_override.is_some() {
+        home_dir.join(".cache")
+    } else {
+        fallback_cache
+    };
     let mut attributes = BTreeMap::new();
     attributes.insert("virtual_target".to_string(), spec.to_string());
     attributes.insert("wsl_distro_name".to_string(), distro.to_string());

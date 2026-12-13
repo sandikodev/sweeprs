@@ -296,6 +296,7 @@ pub struct HostPlatformAdapter {
     allow_wsl_host_bridge: bool,
     target_spec: Option<targets::VirtualTargetSpec>,
     guest_runner: Option<std::sync::Arc<dyn targets::TargetCommandRunner>>,
+    guest_home: Option<PathBuf>,
 }
 
 impl std::fmt::Debug for HostPlatformAdapter {
@@ -305,6 +306,7 @@ impl std::fmt::Debug for HostPlatformAdapter {
             .field("allow_wsl_host_bridge", &self.allow_wsl_host_bridge)
             .field("target_spec", &self.target_spec)
             .field("guest_runner_present", &self.guest_runner.is_some())
+            .field("guest_home", &self.guest_home)
             .finish()
     }
 }
@@ -323,6 +325,7 @@ impl HostPlatformAdapter {
             allow_wsl_host_bridge: false,
             target_spec: None,
             guest_runner: None,
+            guest_home: None,
         }
     }
 
@@ -334,6 +337,7 @@ impl HostPlatformAdapter {
             allow_wsl_host_bridge,
             target_spec: None,
             guest_runner: None,
+            guest_home: None,
         }
     }
 
@@ -346,11 +350,17 @@ impl HostPlatformAdapter {
     /// points to a missing, symlinked, or protected directory.
     pub fn for_target_spec(spec: &str) -> Result<Self> {
         let parsed = targets::parse_target_spec(spec)?;
+        // Best-effort one-shot guest $HOME probe (fixed command, no user
+        // input) so container/WSL profiles expand `${HOME}` correctly even
+        // when the host env differs from the guest. Failure falls back to
+        // env-derived guest directories in `build_profile_for_spec`.
+        let guest_home = targets::probe_guest_home(&targets::OsTargetCommandRunner, &parsed);
         Ok(Self {
             detector: PlatformDetector::new(),
             allow_wsl_host_bridge: false,
             target_spec: Some(parsed),
             guest_runner: None,
+            guest_home,
         })
     }
 
@@ -367,6 +377,7 @@ impl HostPlatformAdapter {
             allow_wsl_host_bridge: false,
             target_spec: Some(parsed),
             guest_runner: None,
+            guest_home: None,
         })
     }
 
@@ -381,11 +392,13 @@ impl HostPlatformAdapter {
         runner: std::sync::Arc<dyn targets::TargetCommandRunner>,
     ) -> Result<Self> {
         let parsed = targets::parse_target_spec(spec)?;
+        let guest_home = targets::probe_guest_home(&*runner, &parsed);
         Ok(Self {
             detector: PlatformDetector::new(),
             allow_wsl_host_bridge: false,
             target_spec: Some(parsed),
             guest_runner: Some(runner),
+            guest_home,
         })
     }
 
@@ -424,7 +437,12 @@ impl HostPlatformAdapter {
         match &self.target_spec {
             Some(spec) => {
                 let env = self.detector.current_env();
-                targets::build_profile_for_spec(spec, &self.detector, &env)
+                targets::build_profile_for_spec(
+                    spec,
+                    &self.detector,
+                    &env,
+                    self.guest_home.as_deref(),
+                )
             }
             None => self.detector.detect_profile(),
         }
@@ -469,7 +487,9 @@ impl HostPlatformAdapter {
             policy.enforce_immutable_protection,
         )?;
 
-        if !policy.allow_symlinks {
+        // Guest paths live behind a runtime boundary; host symlink/reparse
+        // metadata does not describe them (and may be unreadable on the host).
+        if !policy.allow_symlinks && !targets::is_virtual_guest_profile(profile) {
             if has_symlink_or_reparse_ancestor(path)? {
                 return Err(PlatformError::SymlinkOrReparsePoint(
                     path.display().to_string(),

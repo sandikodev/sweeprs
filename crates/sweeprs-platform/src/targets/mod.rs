@@ -282,10 +282,44 @@ pub(crate) fn unix_guest_dirs(env: &HashMap<String, String>) -> (PathBuf, PathBu
     (home, temp, cache)
 }
 
+/// Parses a probed guest `$HOME` (`sh -c 'printf %s "$HOME"'` stdout):
+/// must be an absolute POSIX path without traversal or control characters.
+pub(crate) fn parse_guest_home_stdout(out: &CommandOutput) -> Option<PathBuf> {
+    if !out.success() {
+        return None;
+    }
+    let raw = out.stdout.trim();
+    if raw.is_empty() || !raw.starts_with('/') || raw == "/" {
+        return None;
+    }
+    let path = PathBuf::from(raw.replace('\\', "/"));
+    if has_parent_dir_component(&path) || raw.chars().any(char::is_control) {
+        return None;
+    }
+    Some(path)
+}
+
+/// Best-effort one-shot probe of the guest user's `$HOME` via a fixed,
+/// input-free guest command. Returns `None` when the runtime/guest is
+/// unreachable so callers fall back to env-derived guest directories.
+pub(crate) fn probe_guest_home(
+    runner: &dyn TargetCommandRunner,
+    spec: &VirtualTargetSpec,
+) -> Option<PathBuf> {
+    match spec {
+        VirtualTargetSpec::Container { runtime, name, .. } => {
+            container::probe_container_home_with_runner(runner, runtime, name)
+        }
+        VirtualTargetSpec::Wsl { distro, .. } => wsl::probe_wsl_home_with_runner(runner, distro),
+        _ => None,
+    }
+}
+
 pub(crate) fn build_profile_for_spec(
     spec: &VirtualTargetSpec,
     detector: &PlatformDetector,
     env: &HashMap<String, String>,
+    guest_home_override: Option<&Path>,
 ) -> Result<TargetProfile> {
     match spec {
         VirtualTargetSpec::Host => detector.detect_profile(),
@@ -296,8 +330,19 @@ pub(crate) fn build_profile_for_spec(
             spec,
             runtime,
             name,
-        } => Ok(container::build_container_profile(spec, runtime, name, env)),
-        VirtualTargetSpec::Wsl { spec, distro } => Ok(wsl::build_wsl_profile(spec, distro, env)),
+        } => Ok(container::build_container_profile(
+            spec,
+            runtime,
+            name,
+            env,
+            guest_home_override,
+        )),
+        VirtualTargetSpec::Wsl { spec, distro } => Ok(wsl::build_wsl_profile(
+            spec,
+            distro,
+            env,
+            guest_home_override,
+        )),
     }
 }
 
@@ -949,10 +994,26 @@ mod tests {
     struct GuestProbeRunner {
         du_map: HashMap<String, String>,
         find_files: Vec<String>,
+        home_stdout: String,
     }
 
     impl TargetCommandRunner for GuestProbeRunner {
         fn run(&self, _program: &str, args: &[&str]) -> Result<CommandOutput> {
+            if args.contains(&"sh") {
+                return Ok(if self.home_stdout.is_empty() {
+                    CommandOutput {
+                        status_code: 1,
+                        stdout: String::new(),
+                        stderr: "sh unavailable".to_string(),
+                    }
+                } else {
+                    CommandOutput {
+                        status_code: 0,
+                        stdout: self.home_stdout.clone(),
+                        stderr: String::new(),
+                    }
+                });
+            }
             if args.contains(&"du") {
                 let path = args.last().copied().unwrap_or_default();
                 return Ok(match self.du_map.get(path) {
@@ -1037,6 +1098,7 @@ mod tests {
                 "b.whl".to_string(),
                 "c.whl".to_string(),
             ],
+            home_stdout: String::new(),
         });
         let adapter =
             HostPlatformAdapter::for_target_spec_with_runner("docker:web-app", runner).unwrap();
@@ -1081,10 +1143,25 @@ mod tests {
     }
 
     #[test]
+    fn guest_home_probe_overrides_env_derived_home() {
+        let runner = std::sync::Arc::new(GuestProbeRunner {
+            du_map: HashMap::new(),
+            find_files: Vec::new(),
+            home_stdout: "/root".to_string(),
+        });
+        let adapter =
+            HostPlatformAdapter::for_target_spec_with_runner("docker:web-app", runner).unwrap();
+        let profile = PlatformAdapter::detect_profile(&adapter).unwrap();
+        assert_eq!(profile.home_dir, PathBuf::from("/root"));
+        assert_eq!(profile.cache_dir, PathBuf::from("/root/.cache"));
+    }
+
+    #[test]
     fn wsl_guest_resolve_skips_wildcards_and_host_bridge_paths() {
         let runner = std::sync::Arc::new(GuestProbeRunner {
             du_map: HashMap::new(),
             find_files: Vec::new(),
+            home_stdout: String::new(),
         });
         let adapter =
             HostPlatformAdapter::for_target_spec_with_runner("wsl:Ubuntu", runner).unwrap();

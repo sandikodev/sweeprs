@@ -296,7 +296,16 @@ impl SafetyPolicy {
             )));
         }
 
-        if !self.allow_symlinks && candidate.path.is_absolute() {
+        // Host symlink checks are meaningless for read-only guest targets:
+        // the path lives behind a runtime boundary, not on this host's
+        // filesystem (host metadata may be missing or unreadable, e.g. a
+        // guest home under a host-protected root).
+        let read_only_guest = profile
+            .attributes
+            .get("execution_capability")
+            .map(String::as_str)
+            == Some("read_only_guest_inspect");
+        if !self.allow_symlinks && candidate.path.is_absolute() && !read_only_guest {
             check_symlink_safety(&candidate.path)?;
             check_scoped_ancestors_no_symlinks(&candidate.path, profile)?;
         }
@@ -421,20 +430,20 @@ fn default_protected_prefixes(profile: &TargetProfile) -> Vec<PathBuf> {
     }
 
     if !is_drive_or_backslash_path(&profile.home_dir) {
-        prefixes.extend([
-            PathBuf::from("/bin"),
-            PathBuf::from("/sbin"),
-            PathBuf::from("/usr"),
-            PathBuf::from("/etc"),
-            PathBuf::from("/lib"),
-            PathBuf::from("/lib64"),
-            PathBuf::from("/boot"),
-            PathBuf::from("/dev"),
-            PathBuf::from("/proc"),
-            PathBuf::from("/sys"),
-            PathBuf::from("/run"),
-            PathBuf::from("/root"),
-        ]);
+        // Skip a system prefix that IS the profile home itself (e.g. a
+        // container/WSL guest whose user home is `/root`): protecting it
+        // would block the guest user's own caches, while `~/.ssh` above
+        // remains protected. Other users' homes stay protected.
+        let home_norm = normalize_lexical(&profile.home_dir);
+        prefixes.extend(
+            [
+                "/bin", "/sbin", "/usr", "/etc", "/lib", "/lib64", "/boot", "/dev", "/proc",
+                "/sys", "/run", "/root",
+            ]
+            .into_iter()
+            .map(PathBuf::from)
+            .filter(|prefix| normalize_lexical(prefix) != home_norm),
+        );
 
         if profile.is_immutable {
             prefixes.extend([
@@ -700,6 +709,29 @@ mod tests {
             Path::new("/tmp/my-build-cache"),
             &profile
         ));
+    }
+
+    #[test]
+    fn protected_prefixes_do_not_include_own_home_root() {
+        // Guest/container profile whose home IS `/root`: its own caches stay
+        // analyzable while credentials under it remain protected.
+        let mut profile = unix_host_profile(PathBuf::from("/root"), PathBuf::from("/tmp"));
+        profile.attributes.insert(
+            "execution_capability".to_string(),
+            "read_only_guest_inspect".to_string(),
+        );
+        let policy = SafetyPolicy::default_for(&profile);
+        assert!(!policy.is_protected_path(Path::new("/root/.cache/pip"), &profile));
+        assert!(policy.is_protected_path(Path::new("/root/.ssh/id_ed25519"), &profile));
+        assert!(policy.is_protected_path(Path::new("/etc/passwd"), &profile));
+        // Scan validation must not consult host symlink metadata for guest
+        // paths (host `/root` may be unreadable to the scanning user).
+        let cand = candidate(
+            PathBuf::from("/root/.cache/pip"),
+            RiskTier::Safe,
+            TargetKind::Cache,
+        );
+        assert!(policy.validate_candidate_for_scan(&cand, &profile).is_ok());
     }
 
     #[test]
