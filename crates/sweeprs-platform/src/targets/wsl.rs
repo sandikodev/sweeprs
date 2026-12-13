@@ -66,9 +66,13 @@ pub(crate) fn build_wsl_profile(
         windows_wsl::wsl_host_bridge_prefixes_value(),
     );
     attributes.insert(
+        "execution_capability".to_string(),
+        "read_only_guest_inspect".to_string(),
+    );
+    attributes.insert(
         "advisory_guidance".to_string(),
         format!(
-            "WSL guest '{distro}' runs under IsolatedGuest; /mnt/<drive> host mounts stay blocked unless allow_host_bridge is enabled, and ext4.vhdx compaction requires Windows host `wsl --shutdown` + `Optimize-VHD`."
+            "WSL guest '{distro}' runs under IsolatedGuest (read-only guest scan/analyze via `wsl.exe -d {distro} -- du`); /mnt/<drive> host mounts stay blocked unless allow_host_bridge is enabled, and ext4.vhdx compaction requires Windows host `wsl --shutdown` + `Optimize-VHD`."
         ),
     );
     TargetProfile {
@@ -87,6 +91,33 @@ pub(crate) fn build_wsl_profile(
         denied_prefixes: vec![PathBuf::from("/mnt/wsl"), PathBuf::from("/mnt/wslg")],
         attributes,
     }
+}
+
+/// Measures (`bytes`, `file_count`) for one POSIX path inside a WSL distro via
+/// `wsl.exe -d <distro> -- du -sk` plus a read-only `find -type f` count.
+/// `exclude_globs`/`min_age_hours` filters are not evaluated inside the guest in
+/// this read-only mode; mutations are blocked regardless (see `SafetyPolicy`).
+pub(crate) fn measure_wsl_guest_with_runner(
+    runner: &dyn TargetCommandRunner,
+    distro: &str,
+    posix_path: &str,
+) -> Result<(u64, u64)> {
+    let du = runner.run("wsl.exe", &["-d", distro, "--", "du", "-sk", posix_path])?;
+    let bytes = super::parse_guest_du_kib(&du, posix_path)?;
+    let files = runner
+        .run(
+            "wsl.exe",
+            &["-d", distro, "--", "find", posix_path, "-type", "f"],
+        )
+        .map(|out| {
+            if out.success() {
+                out.stdout.lines().filter(|l| !l.trim().is_empty()).count() as u64
+            } else {
+                0
+            }
+        })
+        .unwrap_or(0);
+    Ok((bytes, files))
 }
 
 /// Inspects disk usage inside a WSL distribution via `wsl.exe -d <distro> -- du -sk`.

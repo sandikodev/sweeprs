@@ -357,6 +357,109 @@ pub fn analyze_virtual_guest_with_runner(
     ))
 }
 
+impl VirtualTargetSpec {
+    /// Returns `true` for guest specs whose filesystem lives behind a runtime
+    /// command boundary (`docker:`, `podman:`, `wsl:`).
+    pub(crate) fn is_virtual_guest(&self) -> bool {
+        matches!(
+            self,
+            VirtualTargetSpec::Container { .. } | VirtualTargetSpec::Wsl { .. }
+        )
+    }
+}
+
+/// Validates and normalizes a POSIX guest path for read-only guest probes:
+/// absolute, no `..` traversal, no control characters.
+pub(crate) fn validate_guest_posix_path(path: &Path) -> Result<String> {
+    let raw = path.to_string_lossy().replace('\\', "/");
+    if raw.is_empty() || !raw.starts_with('/') {
+        return Err(PlatformError::InvalidPath(format!(
+            "virtual guest path '{}' must be an absolute POSIX path",
+            path.display()
+        )));
+    }
+    if has_parent_dir_component(Path::new(&raw)) || raw.chars().any(char::is_control) {
+        return Err(PlatformError::InvalidPath(format!(
+            "refusing unsafe virtual guest path: {}",
+            path.display()
+        )));
+    }
+    Ok(raw)
+}
+
+/// Parses `du -sk <single-path>` output (`<KiB>\t<path>`) into bytes.
+pub(crate) fn parse_guest_du_kib(output: &CommandOutput, posix_path: &str) -> Result<u64> {
+    if !output.success() {
+        return Err(PlatformError::Unsupported(format!(
+            "guest disk inspection failed (exit {}): {}",
+            output.status_code,
+            output.stderr.trim()
+        )));
+    }
+    for line in output.stdout.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        let Some((kib_str, found_path)) = trimmed.split_once('\t') else {
+            continue;
+        };
+        if found_path.trim().trim_end_matches('/') == posix_path.trim_end_matches('/') {
+            if let Ok(kib) = kib_str.trim().parse::<u64>() {
+                return Ok(kib.saturating_mul(1024));
+            }
+        }
+    }
+    Err(PlatformError::Unsupported(format!(
+        "guest disk inspection returned no size for '{posix_path}'"
+    )))
+}
+
+/// Measures one path inside a virtual guest profile via discrete read-only
+/// runner probes. Errors are returned verbatim; callers that feed engine
+/// `scan` map them to `NotFound` so one missing guest path does not abort
+/// the whole scan.
+pub fn measure_virtual_guest_with_runner(
+    runner: &dyn TargetCommandRunner,
+    profile: &TargetProfile,
+    path: &Path,
+) -> Result<(u64, u64)> {
+    let posix_path = validate_guest_posix_path(path)?;
+    if let (Some(runtime), Some(name)) = (
+        profile.attributes.get("container_runtime"),
+        profile.attributes.get("container_name"),
+    ) {
+        return container::measure_container_guest_with_runner(runner, runtime, name, &posix_path);
+    }
+    if let Some(distro) = profile.attributes.get("wsl_distro_name") {
+        return wsl::measure_wsl_guest_with_runner(runner, distro, &posix_path);
+    }
+    Err(PlatformError::Unsupported(
+        "profile is not a virtual container or WSL guest target".to_string(),
+    ))
+}
+
+/// Spec-based variant of [`measure_virtual_guest_with_runner`] for adapters
+/// that carry their `VirtualTargetSpec` instead of a resolved profile.
+pub(crate) fn measure_virtual_guest_spec_with_runner(
+    runner: &dyn TargetCommandRunner,
+    spec: &VirtualTargetSpec,
+    path: &Path,
+) -> Result<(u64, u64)> {
+    let posix_path = validate_guest_posix_path(path)?;
+    match spec {
+        VirtualTargetSpec::Container { runtime, name, .. } => {
+            container::measure_container_guest_with_runner(runner, runtime, name, &posix_path)
+        }
+        VirtualTargetSpec::Wsl { distro, .. } => {
+            wsl::measure_wsl_guest_with_runner(runner, distro, &posix_path)
+        }
+        _ => Err(PlatformError::Unsupported(
+            "spec is not a virtual container or WSL guest target".to_string(),
+        )),
+    }
+}
+
 pub(crate) fn analyze_posix_guest_du<F>(
     request: &AnalyzeRequest,
     profile: &TargetProfile,
@@ -455,8 +558,9 @@ mod tests {
     use std::io;
     use std::sync::atomic::{AtomicU64, Ordering};
     use sweeprs_core::{
-        AnalyzeRequest, CleanupFilter, PlatformAdapter, PrivilegeLevel, RiskTier, RuleDefinition,
-        SafetyPolicy, TargetKind,
+        AnalyzeRequest, ApplyRequest, CleanupFilter, DefaultCleanerEngine, ExecutionMode, NoopSink,
+        OutcomeStatus, PlatformAdapter, PrivilegeLevel, QuarantineManager, RiskTier,
+        RuleDefinition, RuleProvider, SafetyPolicy, ScanRequest, TargetKind,
     };
 
     use crate::HostPlatformAdapter;
@@ -838,5 +942,173 @@ mod tests {
 
         let _ = fs::remove_dir_all(&sandbox);
         let _ = fs::remove_dir_all(&outside);
+    }
+
+    /// Argument-aware guest probe: `du -sk <path>` answers from `du_map`,
+    /// `find <path> -type f` answers with `find_files` lines.
+    struct GuestProbeRunner {
+        du_map: HashMap<String, String>,
+        find_files: Vec<String>,
+    }
+
+    impl TargetCommandRunner for GuestProbeRunner {
+        fn run(&self, _program: &str, args: &[&str]) -> Result<CommandOutput> {
+            if args.contains(&"du") {
+                let path = args.last().copied().unwrap_or_default();
+                return Ok(match self.du_map.get(path) {
+                    Some(stdout) => CommandOutput {
+                        status_code: 0,
+                        stdout: stdout.clone(),
+                        stderr: String::new(),
+                    },
+                    None => CommandOutput {
+                        status_code: 1,
+                        stdout: String::new(),
+                        stderr: format!("du: cannot access '{path}': No such file or directory"),
+                    },
+                });
+            }
+            if args.contains(&"find") {
+                let stdout = if self.find_files.is_empty() {
+                    String::new()
+                } else {
+                    format!("{}\n", self.find_files.join("\n"))
+                };
+                return Ok(CommandOutput {
+                    status_code: 0,
+                    stdout,
+                    stderr: String::new(),
+                });
+            }
+            Err(PlatformError::Io(io::Error::new(
+                io::ErrorKind::NotFound,
+                "unmocked guest probe",
+            )))
+        }
+    }
+
+    fn guest_cache_rule(profile: &TargetProfile) -> RuleDefinition {
+        RuleDefinition {
+            id: "test.guest.cache".to_string(),
+            title: "Guest Cache".to_string(),
+            description: "Synthetic cache rule inside virtual guest target".to_string(),
+            target_ids: vec![profile.target_id.clone()],
+            family_tags: Vec::new(),
+            abi_allowlist: Vec::new(),
+            requires_privilege: PrivilegeLevel::User,
+            sandbox_compatible: true,
+            risk_tier: RiskTier::Safe,
+            target_kind: TargetKind::Cache,
+            paths: vec!["${HOME}/.cache/pip".to_string()],
+            exclude_globs: Vec::new(),
+            min_age_hours: None,
+            reversible: true,
+            advisory_only: false,
+            maintainers: vec!["sweeprs-test".to_string()],
+            verification_notes: "Virtual guest read-only scan unit test".to_string(),
+        }
+    }
+
+    struct StaticRules(Vec<RuleDefinition>);
+
+    impl RuleProvider for StaticRules {
+        fn load_rules(&self) -> sweeprs_core::Result<Vec<RuleDefinition>> {
+            Ok(self.0.clone())
+        }
+    }
+
+    #[test]
+    fn guest_scan_produces_candidates_and_apply_is_blocked() {
+        use sweeprs_core::CleanerEngine;
+
+        // Discover the adapter's guest HOME first so the du fixture key matches
+        // the expanded template on any host OS.
+        let probe_adapter = HostPlatformAdapter::for_target_spec("docker:web-app").unwrap();
+        let profile = PlatformAdapter::detect_profile(&probe_adapter).unwrap();
+        let expected_path = format!(
+            "{}/.cache/pip",
+            profile.home_dir.to_string_lossy().replace('\\', "/")
+        );
+
+        let runner = std::sync::Arc::new(GuestProbeRunner {
+            du_map: HashMap::from([(expected_path.clone(), format!("120\t{expected_path}\n"))]),
+            find_files: vec![
+                "a.whl".to_string(),
+                "b.whl".to_string(),
+                "c.whl".to_string(),
+            ],
+        });
+        let adapter =
+            HostPlatformAdapter::for_target_spec_with_runner("docker:web-app", runner).unwrap();
+        let quarantine = QuarantineManager::new(temp_dir("guest-scan-q")).unwrap();
+        let engine = DefaultCleanerEngine::new(
+            adapter,
+            StaticRules(vec![guest_cache_rule(&profile)]),
+            quarantine,
+        );
+
+        let plan = engine
+            .scan(
+                &ScanRequest {
+                    max_risk_tier: RiskTier::Safe,
+                    ..ScanRequest::default()
+                },
+                &NoopSink,
+            )
+            .unwrap();
+        assert_eq!(plan.candidates.len(), 1);
+        assert_eq!(plan.candidates[0].estimated_bytes, 120 * 1024);
+        assert_eq!(plan.candidates[0].file_count, 3);
+        assert!(plan.candidates[0]
+            .path
+            .to_string_lossy()
+            .replace('\\', "/")
+            .ends_with("/.cache/pip"));
+
+        let report = engine
+            .apply(
+                &ApplyRequest {
+                    plan: plan.clone(),
+                    expected_digest: plan.plan_digest.clone(),
+                    mode: ExecutionMode::Quarantine,
+                },
+                &NoopSink,
+            )
+            .unwrap();
+        assert_eq!(report.blocked_count, 1);
+        assert_eq!(report.total_reclaimed_bytes, 0);
+        assert_eq!(report.outcomes[0].status, OutcomeStatus::BlockedByPolicy);
+    }
+
+    #[test]
+    fn wsl_guest_resolve_skips_wildcards_and_host_bridge_paths() {
+        let runner = std::sync::Arc::new(GuestProbeRunner {
+            du_map: HashMap::new(),
+            find_files: Vec::new(),
+        });
+        let adapter =
+            HostPlatformAdapter::for_target_spec_with_runner("wsl:Ubuntu", runner).unwrap();
+        let profile = PlatformAdapter::detect_profile(&adapter).unwrap();
+
+        let mut rule = guest_cache_rule(&profile);
+        rule.paths = vec![
+            "${HOME}/.cache/pip".to_string(),
+            "/mnt/c/Users/dev/Temp".to_string(),
+            "${HOME}/.cache/*".to_string(),
+        ];
+        let resolved = PlatformAdapter::resolve_paths(&adapter, &profile, &rule, false).unwrap();
+        assert_eq!(resolved.len(), 1);
+        assert!(resolved[0]
+            .to_string_lossy()
+            .replace('\\', "/")
+            .ends_with("/.cache/pip"));
+
+        // Missing guest path measures as an error (engine scan maps it to a skip).
+        assert!(adapter
+            .measure_candidate_path(
+                Path::new("/definitely/missing/cache"),
+                &CleanupFilter::default(),
+            )
+            .is_err());
     }
 }

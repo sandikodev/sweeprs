@@ -213,6 +213,19 @@ impl SafetyPolicy {
             )));
         }
 
+        if !allow_advisory
+            && profile
+                .attributes
+                .get("execution_capability")
+                .map(String::as_str)
+                == Some("read_only_guest_inspect")
+        {
+            return Err(CoreError::PolicyViolation(format!(
+                "candidate '{}' belongs to a read-only guest target and cannot be mutated",
+                candidate.id
+            )));
+        }
+
         if has_parent_dir_component(&candidate.path) {
             return Err(CoreError::UnsafePath {
                 path: candidate.path.display().to_string(),
@@ -686,6 +699,26 @@ mod tests {
         assert!(!is_protected_path(
             Path::new("/tmp/my-build-cache"),
             &profile
+        ));
+    }
+
+    #[test]
+    fn read_only_guest_profile_allows_scan_but_blocks_mutation() {
+        let mut profile = unix_host_profile(PathBuf::from("/home/dev"), PathBuf::from("/tmp"));
+        profile.attributes.insert(
+            "execution_capability".to_string(),
+            "read_only_guest_inspect".to_string(),
+        );
+        let policy = SafetyPolicy::default_for(&profile);
+        let cand = candidate(
+            PathBuf::from("/home/dev/.cache/app"),
+            RiskTier::Safe,
+            TargetKind::Cache,
+        );
+        assert!(policy.validate_candidate_for_scan(&cand, &profile).is_ok());
+        assert!(matches!(
+            policy.validate_candidate(&cand, &profile),
+            Err(CoreError::PolicyViolation(_))
         ));
     }
 

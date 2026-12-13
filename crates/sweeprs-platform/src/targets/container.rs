@@ -108,9 +108,13 @@ pub(crate) fn build_container_profile(
     attributes.insert("container_runtime".to_string(), runtime.to_string());
     attributes.insert("container_name".to_string(), name.to_string());
     attributes.insert(
+        "execution_capability".to_string(),
+        "read_only_guest_inspect".to_string(),
+    );
+    attributes.insert(
         "advisory_guidance".to_string(),
         format!(
-            "Virtual container target '{spec}' ({runtime}); disk analysis inspects read-only via `{runtime} exec`, while mutations/pruning remain `{runtime} system prune` or `{runtime} exec {name} ...`."
+            "Virtual container target '{spec}' ({runtime}); disk analysis and scan inspect read-only via `{runtime} exec`, while mutations/pruning remain `{runtime} system prune` or `{runtime} exec {name} ...`."
         ),
     );
     TargetProfile {
@@ -152,6 +156,31 @@ pub(crate) fn container_warnings(profile: &TargetProfile, vt: &str) -> Vec<Platf
             "Inspect inside '{name}' via `sweeprs --target {vt} analyze ...`, or clean/prune via `{runtime} system prune` / `{runtime} builder prune`."
         )),
     }]
+}
+
+/// Measures (`bytes`, `file_count`) for one POSIX path inside a container via
+/// `<runtime> exec <name> du -sk` plus a read-only `find -type f` count.
+/// `exclude_globs`/`min_age_hours` filters are not evaluated inside the guest in
+/// this read-only mode; mutations are blocked regardless (see `SafetyPolicy`).
+pub(crate) fn measure_container_guest_with_runner(
+    runner: &dyn TargetCommandRunner,
+    runtime: &str,
+    name: &str,
+    posix_path: &str,
+) -> Result<(u64, u64)> {
+    let du = runner.run(runtime, &["exec", name, "du", "-sk", posix_path])?;
+    let bytes = super::parse_guest_du_kib(&du, posix_path)?;
+    let files = runner
+        .run(runtime, &["exec", name, "find", posix_path, "-type", "f"])
+        .map(|out| {
+            if out.success() {
+                out.stdout.lines().filter(|l| !l.trim().is_empty()).count() as u64
+            } else {
+                0
+            }
+        })
+        .unwrap_or(0);
+    Ok((bytes, files))
 }
 
 /// Inspects disk usage inside a running Docker/Podman container via `<runtime> exec <name> du -sk`.

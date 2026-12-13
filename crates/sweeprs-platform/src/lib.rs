@@ -290,11 +290,23 @@ impl PlatformDetector {
 /// Primary [`sweeprs_core::PlatformAdapter`] implementation for live hosts and
 /// sandboxes (Linux, macOS, Android Termux, Windows Native, Windows WSL, and
 /// virtual target overrides).
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct HostPlatformAdapter {
     detector: PlatformDetector,
     allow_wsl_host_bridge: bool,
     target_spec: Option<targets::VirtualTargetSpec>,
+    guest_runner: Option<std::sync::Arc<dyn targets::TargetCommandRunner>>,
+}
+
+impl std::fmt::Debug for HostPlatformAdapter {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("HostPlatformAdapter")
+            .field("detector", &self.detector)
+            .field("allow_wsl_host_bridge", &self.allow_wsl_host_bridge)
+            .field("target_spec", &self.target_spec)
+            .field("guest_runner_present", &self.guest_runner.is_some())
+            .finish()
+    }
 }
 
 impl Default for HostPlatformAdapter {
@@ -310,6 +322,7 @@ impl HostPlatformAdapter {
             detector: PlatformDetector::new(),
             allow_wsl_host_bridge: false,
             target_spec: None,
+            guest_runner: None,
         }
     }
 
@@ -320,6 +333,7 @@ impl HostPlatformAdapter {
             detector,
             allow_wsl_host_bridge,
             target_spec: None,
+            guest_runner: None,
         }
     }
 
@@ -336,6 +350,7 @@ impl HostPlatformAdapter {
             detector: PlatformDetector::new(),
             allow_wsl_host_bridge: false,
             target_spec: Some(parsed),
+            guest_runner: None,
         })
     }
 
@@ -351,7 +366,44 @@ impl HostPlatformAdapter {
             detector: PlatformDetector::with_env(env),
             allow_wsl_host_bridge: false,
             target_spec: Some(parsed),
+            guest_runner: None,
         })
+    }
+
+    /// Creates a guest-scoped adapter (`docker:`/`podman:`/`wsl:`) backed by a
+    /// caller-supplied guest probe runner (used by deterministic tests).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`PlatformError`] if `spec` fails validation.
+    pub fn for_target_spec_with_runner(
+        spec: &str,
+        runner: std::sync::Arc<dyn targets::TargetCommandRunner>,
+    ) -> Result<Self> {
+        let parsed = targets::parse_target_spec(spec)?;
+        Ok(Self {
+            detector: PlatformDetector::new(),
+            allow_wsl_host_bridge: false,
+            target_spec: Some(parsed),
+            guest_runner: Some(runner),
+        })
+    }
+
+    fn guest_runner(&self) -> &dyn targets::TargetCommandRunner {
+        match &self.guest_runner {
+            Some(runner) => &**runner,
+            None => {
+                static OS_RUNNER: targets::OsTargetCommandRunner = targets::OsTargetCommandRunner;
+                &OS_RUNNER
+            }
+        }
+    }
+
+    fn is_guest_adapter(&self, profile: Option<&TargetProfile>) -> bool {
+        self.target_spec
+            .as_ref()
+            .is_some_and(|spec| spec.is_virtual_guest())
+            || profile.is_some_and(targets::is_virtual_guest_profile)
     }
 
     /// Sets whether `/mnt/<drive>` host mounts are permitted when operating
@@ -497,6 +549,9 @@ impl HostPlatformAdapter {
         rule: &RuleDefinition,
         include_hidden: bool,
     ) -> Result<Vec<PathBuf>> {
+        if targets::is_virtual_guest_profile(profile) {
+            return self.resolve_virtual_guest_paths(profile, rule);
+        }
         let mut resolved = Vec::new();
         let mut seen = HashSet::new();
 
@@ -540,6 +595,52 @@ impl HostPlatformAdapter {
         Ok(resolved)
     }
 
+    /// Resolves rule templates for a virtual guest profile (`docker:` /
+    /// `podman:` / `wsl:`) without requiring the paths to exist on the host.
+    /// Wildcard templates are skipped in read-only guest mode (guest glob
+    /// enumeration is not performed); non-existent guest paths are filtered
+    /// later during measurement (`NotFound` skip).
+    fn resolve_virtual_guest_paths(
+        &self,
+        profile: &TargetProfile,
+        rule: &RuleDefinition,
+    ) -> Result<Vec<PathBuf>> {
+        let mut resolved = Vec::new();
+        let mut seen = HashSet::new();
+        for template in &rule.paths {
+            let expanded = match self.expand_template(template, profile) {
+                Ok(p) => p,
+                Err(_) => continue,
+            };
+            if has_glob_wildcard(&expanded) {
+                continue;
+            }
+            let posix = match targets::validate_guest_posix_path(&expanded) {
+                Ok(p) => p,
+                Err(_) => continue,
+            };
+            let candidate = PathBuf::from(&posix);
+            if is_protected_root(&candidate) {
+                continue;
+            }
+            if enforce_profile_boundary(
+                &candidate,
+                profile,
+                self.allow_wsl_host_bridge,
+                false,
+                false,
+            )
+            .is_err()
+            {
+                continue;
+            }
+            if seen.insert(candidate.clone()) {
+                resolved.push(candidate);
+            }
+        }
+        Ok(resolved)
+    }
+
     fn push_safe_candidate(
         &self,
         candidate: &Path,
@@ -566,6 +667,37 @@ impl HostPlatformAdapter {
         path: &Path,
         filter: &CleanupFilter,
     ) -> Result<PathMeasurement> {
+        if let Some(spec) = &self.target_spec {
+            if spec.is_virtual_guest() {
+                // Read-only guest measurement: any probe failure (missing
+                // runtime, missing guest path, non-zero du) maps to NotFound
+                // so engine scan skips this path instead of aborting.
+                let posix = targets::validate_guest_posix_path(path).map_err(|e| {
+                    PlatformError::Io(io::Error::new(
+                        io::ErrorKind::NotFound,
+                        format!("guest path '{}' is not measurable: {e}", path.display()),
+                    ))
+                })?;
+                let _ = filter;
+                let (estimated_bytes, file_count) =
+                    targets::measure_virtual_guest_spec_with_runner(
+                        self.guest_runner(),
+                        spec,
+                        Path::new(&posix),
+                    )
+                    .map_err(|e| {
+                        PlatformError::Io(io::Error::new(
+                            io::ErrorKind::NotFound,
+                            format!("guest path '{}' is not measurable: {e}", path.display()),
+                        ))
+                    })?;
+                return Ok(PathMeasurement {
+                    estimated_bytes,
+                    file_count,
+                    skipped_entries: 0,
+                });
+            }
+        }
         measure_path(path, filter)
     }
 
@@ -579,6 +711,12 @@ impl HostPlatformAdapter {
         filter: &CleanupFilter,
         profile: &TargetProfile,
     ) -> Result<u64> {
+        if self.is_guest_adapter(Some(profile)) {
+            return Err(PlatformError::BoundaryViolation(format!(
+                "read-only guest target: refusing to quarantine '{}' from the host; run cleanup inside the guest instead",
+                src.display()
+            )));
+        }
         safe_quarantine_move(
             src,
             staged_dest,
@@ -597,6 +735,12 @@ impl HostPlatformAdapter {
         filter: &CleanupFilter,
         profile: &TargetProfile,
     ) -> Result<u64> {
+        if self.is_guest_adapter(Some(profile)) {
+            return Err(PlatformError::BoundaryViolation(format!(
+                "read-only guest target: refusing to delete '{}' from the host; run cleanup inside the guest instead",
+                path.display()
+            )));
+        }
         safe_delete_path(path, filter, profile, self.allow_wsl_host_bridge)
     }
 
@@ -611,7 +755,7 @@ impl HostPlatformAdapter {
     ) -> Result<AnalyzeReport> {
         if targets::is_virtual_guest_profile(profile) {
             return targets::analyze_virtual_guest_with_runner(
-                &OsTargetCommandRunner,
+                self.guest_runner(),
                 request,
                 profile,
                 policy,
