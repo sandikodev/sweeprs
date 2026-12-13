@@ -163,7 +163,7 @@ jobs:
   rust-cross-os:
     name: Rust (${{ matrix.name }})
     needs: [changes, rust-matrix]
-    if: needs.changes.outputs.rust == 'true' && github.event.pull_request.draft != true
+    if: needs.changes.outputs.rust == 'true' && (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule') && github.event.pull_request.draft != true
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -481,7 +481,7 @@ jobs:
   build-musl-cli:
     name: Build Static Linux musl Binary
     needs: [changes, rust-matrix]
-    if: needs.changes.outputs.rust == 'true' && github.event.pull_request.draft != true
+    if: needs.changes.outputs.rust == 'true' && (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule') && github.event.pull_request.draft != true
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -515,7 +515,7 @@ jobs:
   container-conformance:
     name: Container Conformance (${{ matrix.image }})
     needs: [changes, build-musl-cli]
-    if: needs.changes.outputs.rust == 'true' && github.event.pull_request.draft != true
+    if: needs.changes.outputs.rust == 'true' && (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule') && github.event.pull_request.draft != true
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
