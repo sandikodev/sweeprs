@@ -1,6 +1,6 @@
 [package]
 name = "sweeprs-tui"
-description = "Decoupled terminal UI view-model and event-sink host for sweeprs"
+description = "Interactive terminal UI (TUI) for safe, reversible system cleanup with sweeprs"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

@@ -1,6 +1,5 @@
 //! Synchronous stdio JSON-RPC 2.0 MCP server implementation for `sweeprs`.
 
-use std::fs;
 use std::io::{self, BufRead, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -12,11 +11,9 @@ use sweeprs_core::{
     CleanerEngine, CleanupCandidate, CoreError, DefaultCleanerEngine, EngineEvent, EventSink,
     ExecutionPlan, PlatformAdapter, PolicyOverride, PrivilegeLevel, QuarantineEntry,
     QuarantineManager, RuleDefinition, RuleProvider, SafetyPolicy, ScanRequest, TargetProfile,
-    CURRENT_SCHEMA_VERSION,
 };
 use sweeprs_platform::{
-    default_system_policy_paths, discover_live_targets, HostPlatformAdapter, PlatformDetector,
-    PlatformError, VirtualTarget,
+    discover_live_targets, HostPlatformAdapter, PlatformDetector, PlatformError, VirtualTarget,
 };
 use sweeprs_rules::{RulesError, TomlRuleProvider};
 use thiserror::Error;
@@ -161,69 +158,26 @@ fn map_mcp_error(err: McpError) -> RpcFailure {
 
 /// Loads a [`PolicyOverride`] from a JSON or TOML file.
 pub fn load_policy_override(path: &Path) -> Result<PolicyOverride, McpError> {
-    let raw = fs::read_to_string(path).map_err(|err| McpError::PolicyFile {
+    sweeprs_platform::config::load_policy_override_file(path).map_err(|err| McpError::PolicyFile {
         path: path.to_path_buf(),
         reason: err.to_string(),
-    })?;
-    let ext = path
-        .extension()
-        .and_then(|e| e.to_str())
-        .map(|s| s.to_ascii_lowercase());
-
-    let parsed: PolicyOverride = match ext.as_deref() {
-        Some("toml") => toml::from_str(&raw).map_err(|err| McpError::PolicyFile {
-            path: path.to_path_buf(),
-            reason: err.to_string(),
-        })?,
-        Some("json") => serde_json::from_str(&raw).map_err(|err| McpError::PolicyFile {
-            path: path.to_path_buf(),
-            reason: err.to_string(),
-        })?,
-        _ => {
-            if raw.trim_start().starts_with('{') {
-                serde_json::from_str(&raw).map_err(|err| McpError::PolicyFile {
-                    path: path.to_path_buf(),
-                    reason: err.to_string(),
-                })?
-            } else {
-                toml::from_str(&raw).map_err(|err| McpError::PolicyFile {
-                    path: path.to_path_buf(),
-                    reason: err.to_string(),
-                })?
-            }
-        }
-    };
-
-    if parsed.schema_version == 0 || parsed.schema_version > CURRENT_SCHEMA_VERSION {
-        return Err(McpError::PolicyFile {
-            path: path.to_path_buf(),
-            reason: format!(
-                "unsupported schema_version {} (supported: 1..={CURRENT_SCHEMA_VERSION})",
-                parsed.schema_version
-            ),
-        });
-    }
-
-    Ok(parsed)
+    })
 }
 
-/// Loads `explicit_policy_file` if provided, otherwise checks
-/// [`default_system_policy_paths`] for the first existing policy file.
+/// Loads `explicit_policy_file` if provided, otherwise checks universal `config.toml`
+/// or legacy `policy.toml` / `policy.json` paths.
 pub fn discover_policy_override(
     profile: &TargetProfile,
     explicit_policy_file: Option<&Path>,
 ) -> Result<Option<PolicyOverride>, McpError> {
-    if let Some(path) = explicit_policy_file {
-        return load_policy_override(path).map(Some);
-    }
-
-    for candidate in default_system_policy_paths(profile) {
-        if fs::metadata(&candidate).is_ok_and(|meta| meta.is_file()) {
-            return load_policy_override(&candidate).map(Some);
-        }
-    }
-
-    Ok(None)
+    sweeprs_platform::config::discover_policy_override(profile, explicit_policy_file).map_err(
+        |err| McpError::PolicyFile {
+            path: explicit_policy_file
+                .map(Path::to_path_buf)
+                .unwrap_or_default(),
+            reason: err.to_string(),
+        },
+    )
 }
 
 /// Builds a [`DefaultCleanerEngine`] wired to [`HostPlatformAdapter`], [`TomlRuleProvider`],
@@ -1162,7 +1116,12 @@ mod tests {
             std::process::id()
         ));
         fs::create_dir_all(&dir).unwrap();
-        dir
+        let canonical = fs::canonicalize(&dir).unwrap_or(dir);
+        #[cfg(windows)]
+        if let Some(stripped) = canonical.to_string_lossy().strip_prefix(r"\\?\") {
+            return PathBuf::from(stripped);
+        }
+        canonical
     }
 
     fn sample_profile(root: &Path, target_id: &str, boundary: BoundaryPosture) -> TargetProfile {
@@ -1815,11 +1774,8 @@ verification_notes = "Temporary unit test rule."
             serde_json::from_value(path_prof_resp.result.unwrap()["structuredContent"].clone())
                 .unwrap();
         assert_eq!(path_prof.boundary, BoundaryPosture::ScopedSandbox);
-        assert_eq!(path_prof.home_dir, fs::canonicalize(&sandbox).unwrap());
-        assert_eq!(
-            path_prof.confined_roots,
-            vec![fs::canonicalize(&sandbox).unwrap()]
-        );
+        assert_eq!(path_prof.home_dir, sandbox);
+        assert_eq!(path_prof.confined_roots, vec![sandbox.clone()]);
 
         let docker_prof_req = json!({
             "jsonrpc": "2.0",
@@ -1896,10 +1852,7 @@ verification_notes = "Temporary unit test rule."
             serde_json::from_value(scan_resp.result.unwrap()["structuredContent"].clone()).unwrap();
         assert_eq!(plan.candidates.len(), 1);
         assert_eq!(plan.total_estimated_bytes, 320);
-        assert_eq!(
-            plan.candidates[0].path,
-            fs::canonicalize(&cache_dir).unwrap()
-        );
+        assert_eq!(plan.candidates[0].path, cache_dir);
 
         // 4. disk_analyze with target="path:<sandbox>" defaults root to sandbox and blocks outside root.
         let analyze_ok_req = json!({

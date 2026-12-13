@@ -357,6 +357,7 @@ dependencies = [
  "sha2",
  "sweeprs-core",
  "thiserror",
+ "toml",
  "windows-sys",
 ]
 

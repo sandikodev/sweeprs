@@ -5,6 +5,7 @@
 //! This crate forms the center of the workspace hexagonal architecture and has
 //! zero dependencies on rule parsers, target-specific adapters, MCP, CLI, or TUI crates.
 
+pub mod config;
 pub mod engine;
 pub mod error;
 pub mod events;
@@ -12,6 +13,10 @@ pub mod model;
 pub mod policy;
 pub mod quarantine;
 
+pub use config::{
+    CliConfig, CliOutputFormat, ColorPreference, GeneralConfig, GuiConfig, McpConfig,
+    SweeprsConfig, TuiConfig, TuiRendererMode,
+};
 pub use engine::{
     calculate_path_stats, compute_plan_digest, delete_path_no_follow, CleanerEngine,
     DefaultCleanerEngine, LockGuard, PlatformAdapter, RuleProvider,

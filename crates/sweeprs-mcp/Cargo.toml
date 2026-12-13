@@ -1,6 +1,6 @@
 [package]
 name = "sweeprs-mcp"
-description = "Headless stdio JSON-RPC 2.0 Model Context Protocol (MCP) server for sweeprs"
+description = "AI-Agent-friendly stdio Model Context Protocol (MCP) server for safe, reversible system cleanup with sweeprs"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

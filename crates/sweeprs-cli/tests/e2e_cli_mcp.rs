@@ -33,7 +33,12 @@ impl IsolatedWorkspace {
         let raw_root =
             std::env::temp_dir().join(format!("sweeprs-e2e-{label}-{}-{id}", std::process::id()));
         fs::create_dir_all(&raw_root).unwrap();
-        let root = fs::canonicalize(&raw_root).unwrap_or(raw_root);
+        let canonical = fs::canonicalize(&raw_root).unwrap_or(raw_root);
+        let root = canonical
+            .to_str()
+            .and_then(|s| s.strip_prefix(r"\\?\"))
+            .map(PathBuf::from)
+            .unwrap_or(canonical);
 
         let home_dir = root.join("home");
         let cache_root = home_dir.join(".cache");
@@ -63,7 +68,7 @@ maintainers = ["sweeprs-test"]
 id = "common.e2e.cache"
 title = "E2E Synthetic App Cache"
 description = "Aged synthetic app cache files with lock and recency exclusions."
-target_ids = ["linux", "windows_wsl", "mac_os", "android"]
+target_ids = ["linux", "windows_native", "windows_wsl", "mac_os", "android"]
 requires_privilege = "user"
 sandbox_compatible = true
 risk_tier = "safe"
@@ -80,7 +85,7 @@ verification_notes = "Isolated temporary directory created by e2e_cli_mcp integr
 id = "common.e2e.logs"
 title = "E2E Synthetic App Logs"
 description = "Aged synthetic log files under isolated test home directory."
-target_ids = ["linux", "windows_wsl", "mac_os", "android"]
+target_ids = ["linux", "windows_native", "windows_wsl", "mac_os", "android"]
 requires_privilege = "user"
 sandbox_compatible = true
 risk_tier = "safe"
@@ -128,10 +133,15 @@ verification_notes = "Isolated temporary directory created by e2e_cli_mcp integr
     fn base_command(&self) -> Command {
         let mut cmd = Command::new(BIN_PATH);
         cmd.env("HOME", &self.home_dir)
+            .env("USERPROFILE", &self.home_dir)
+            .env("APPDATA", self.home_dir.join("AppData").join("Roaming"))
+            .env("LOCALAPPDATA", self.home_dir.join(".cache"))
             .env("XDG_CACHE_HOME", self.home_dir.join(".cache"))
             .env("XDG_CONFIG_HOME", self.home_dir.join(".config"))
             .env("XDG_DATA_HOME", self.home_dir.join(".local/share"))
             .env("TMPDIR", &self.tmp_dir)
+            .env("TEMP", &self.tmp_dir)
+            .env("TMP", &self.tmp_dir)
             .current_dir(&self.root);
         cmd
     }
@@ -682,21 +692,23 @@ fn cli_and_mcp_enforce_discovered_policy_budget_and_allow_host_bridge() {
     let quarantine_dir = ws.quarantine_dir.to_str().unwrap();
     let plan_file = ws.plan_file.to_str().unwrap();
 
-    // Place a system/user policy file in XDG_CONFIG_HOME/sweeprs/policy.toml with a tight
-    // quarantine budget (100 bytes < 128-byte old_cache.bin) and extra protected prefix.
-    let cfg_dir = ws.home_dir.join(".config").join("sweeprs");
-    fs::create_dir_all(&cfg_dir).unwrap();
+    // Place a system/user policy file in XDG_CONFIG_HOME/sweeprs/policy.toml (Unix)
+    // and APPDATA/sweeprs/policy.toml (Windows) with a tight quarantine budget
+    // (100 bytes < 128-byte old_cache.bin) and extra protected prefix.
     let protected_logs = ws.home_dir.join(".cache").join("e2e-logs");
     let escaped_logs = protected_logs.to_string_lossy().replace('\\', "\\\\");
-    fs::write(
-        cfg_dir.join("policy.toml"),
-        format!(
-            "schema_version = 1\n\
-             quarantine_max_total_bytes = 100\n\
-             extra_protected_prefixes = [\"{escaped_logs}\"]\n"
-        ),
-    )
-    .unwrap();
+    let policy_toml = format!(
+        "schema_version = 1\n\
+         quarantine_max_total_bytes = 100\n\
+         extra_protected_prefixes = [\"{escaped_logs}\"]\n"
+    );
+    for cfg_dir in [
+        ws.home_dir.join(".config").join("sweeprs"),
+        ws.home_dir.join("AppData").join("Roaming").join("sweeprs"),
+    ] {
+        fs::create_dir_all(&cfg_dir).unwrap();
+        fs::write(cfg_dir.join("policy.toml"), &policy_toml).unwrap();
+    }
 
     // Scan without --policy-file discovers XDG_CONFIG_HOME/sweeprs/policy.toml and excludes e2e-logs.
     let plan = ws.run_cli_json(&[

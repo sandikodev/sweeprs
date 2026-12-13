@@ -1403,7 +1403,7 @@ mod tests {
         let forged_cand = CleanupCandidate {
             id: "cand-forged".to_string(),
             rule_id: "common.test.tmp".to_string(),
-            path: PathBuf::from("/etc/hosts"),
+            path: profile.home_dir.join(".ssh").join("id_ed25519"),
             estimated_bytes: 100,
             file_count: 1,
             risk_tier: RiskTier::Safe,

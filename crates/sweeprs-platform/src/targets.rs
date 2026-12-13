@@ -681,7 +681,12 @@ mod tests {
             std::process::id()
         ));
         fs::create_dir_all(&dir).unwrap();
-        fs::canonicalize(&dir).unwrap_or(dir)
+        let canonical = fs::canonicalize(&dir).unwrap_or(dir);
+        #[cfg(windows)]
+        if let Some(stripped) = canonical.to_string_lossy().strip_prefix(r"\\?\") {
+            return PathBuf::from(stripped);
+        }
+        canonical
     }
 
     #[test]
@@ -837,7 +842,10 @@ mod tests {
         assert!(HostPlatformAdapter::for_target_spec("unknown:foo").is_err());
         assert!(HostPlatformAdapter::for_target_spec("path:").is_err());
         assert!(HostPlatformAdapter::for_target_spec("path:/nonexistent/sweeprs/target").is_err());
+        #[cfg(unix)]
         assert!(HostPlatformAdapter::for_target_spec("path:/").is_err());
+        #[cfg(windows)]
+        assert!(HostPlatformAdapter::for_target_spec(r"path:C:\").is_err());
 
         #[cfg(unix)]
         {

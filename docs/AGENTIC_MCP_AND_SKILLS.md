@@ -1,6 +1,27 @@
 # Agentic MCP Server & Skills Specification (`sweeprs`)
 
-`sweeprs` is a **headless, agent-first, cross-platform Rust cleaner SDK**. `sweeprs-mcp` exposes the vendor-free `sweeprs-core` engine over the **Model Context Protocol (MCP)** via synchronous **stdio JSON-RPC 2.0**, paired with portable **`SKILL.md` playbooks** enforcing deterministic safety invariants.
+`sweeprs` is designed from the ground up to be **AI-Agent-Friendly**: instead of letting an AI assistant run risky `rm -rf` shell commands, `sweeprs-mcp` exposes the policy-gated `sweeprs-core` engine over the **Model Context Protocol (MCP)** via synchronous **stdio JSON-RPC 2.0**, paired with portable **`SKILL.md` playbooks** that enforce preview-first (`AnalyzeOnly`) and reversible (`Quarantine`) workflows.
+
+## Quick Setup for AI Clients (Claude Desktop, Cursor, Windsurf, etc.)
+
+<div align="center">
+  <img src="../docs/assets/demo-mcp-agent.gif" alt="sweeprs AI Agent MCP workflow demo" width="760" />
+</div>
+
+Add `sweeprs` to your MCP client configuration (`mcpServers`):
+
+```json
+{
+  "mcpServers": {
+    "sweeprs": {
+      "command": "sweeprs",
+      "args": ["mcp", "serve"]
+    }
+  }
+}
+```
+
+Optionally pass `--policy-file /path/to/policy.toml` in `args` to cap risk tiers, byte budgets, or protected paths for autonomous runs.
 
 > **Implementation Alignment:** `crates/sweeprs-core`, `crates/sweeprs-platform`, `crates/sweeprs-rules`, `crates/sweeprs-mcp`, `crates/sweeprs-cli`, `crates/sweeprs-tui`, and [`schemas/rule.schema.json`](../schemas/rule.schema.json) implement `TargetProfile`, `BoundaryPosture`, `CleanupFilter`, `MaintenanceAdvisory`, `PolicyOverride` (`policy.toml` / `policy.json`), `AnalyzeReport` (`disk_analyze`), `schema_version = 1`, and `QuarantineManager::prune_expired` (`quarantine prune` / `quarantine_prune`).
 

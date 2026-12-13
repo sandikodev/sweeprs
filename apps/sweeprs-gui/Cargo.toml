@@ -1,7 +1,7 @@
 [package]
 name = "sweeprs-gui"
 version = "0.1.0"
-description = "Native CPU-rendered desktop GUI & multi-DE system tray for sweeprs (powered by cpui)"
+description = "Lightweight native CPU-rendered desktop GUI & system tray for sweeprs — zero Electron, powered by cpui"
 authors = ["sandikodev"]
 license = "MIT OR Apache-2.0"
 edition = "2024"

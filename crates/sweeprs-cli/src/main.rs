@@ -43,8 +43,8 @@ struct Cli {
     #[arg(long, global = true, value_enum, default_value_t = OutputFormat::Human)]
     output: OutputFormat,
 
-    /// Explicit path to a policy override file (JSON or TOML).
-    #[arg(long, global = true, value_name = "PATH")]
+    /// Explicit path to universal config.toml or legacy policy override file (JSON or TOML).
+    #[arg(long, alias = "config", global = true, value_name = "PATH")]
     policy_file: Option<PathBuf>,
 
     /// Allow accessing host-bridge mounts (e.g., WSL /mnt/<drive>) across isolated guest boundaries.
@@ -93,6 +93,25 @@ enum Commands {
         #[command(subcommand)]
         command: McpCommands,
     },
+    /// Inspect or initialize the universal OS configuration file (`config.toml`).
+    Config {
+        #[command(subcommand)]
+        command: ConfigCommands,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+enum ConfigCommands {
+    /// Print the resolved OS-native configuration path (`config.toml`).
+    Path,
+    /// Write a default `config.toml` to the OS-native user configuration directory.
+    Init {
+        /// Overwrite an existing `config.toml`.
+        #[arg(long)]
+        force: bool,
+    },
+    /// Display the effective merged configuration.
+    Show,
 }
 
 #[derive(Debug, Subcommand)]
@@ -570,6 +589,72 @@ fn run(cli: Cli) -> CliResult<()> {
                 server.serve_stdio()?;
             }
         },
+        Commands::Config { command } => {
+            let profile = sweeprs_platform::PlatformDetector::new().detect_profile()?;
+            match command {
+                ConfigCommands::Path => {
+                    let (path, _) = sweeprs_platform::config::load_effective_config(
+                        &profile,
+                        policy_file.as_deref(),
+                    )?;
+                    match cli.output {
+                        OutputFormat::Json | OutputFormat::Jsonl => {
+                            println!("{}", serde_json::json!({ "config_path": path }));
+                        }
+                        OutputFormat::Human => {
+                            println!("{}", path.display());
+                        }
+                    }
+                }
+                ConfigCommands::Init { force } => {
+                    let target_path = match policy_file.as_deref() {
+                        Some(p) => p.to_path_buf(),
+                        None => sweeprs_platform::config::default_user_config_path(&profile),
+                    };
+                    if target_path.exists() && !force {
+                        return Err(format!(
+                            "config already exists at {} (pass --force to overwrite)",
+                            target_path.display()
+                        )
+                        .into());
+                    }
+                    let cfg = sweeprs_core::SweeprsConfig::default();
+                    sweeprs_platform::config::save_config_file(&target_path, &cfg)?;
+                    match cli.output {
+                        OutputFormat::Json | OutputFormat::Jsonl => {
+                            println!(
+                                "{}",
+                                serde_json::json!({ "initialized": true, "path": target_path })
+                            );
+                        }
+                        OutputFormat::Human => {
+                            println!("Initialized config at {}", target_path.display());
+                        }
+                    }
+                }
+                ConfigCommands::Show => {
+                    let (path, cfg) = sweeprs_platform::config::load_effective_config(
+                        &profile,
+                        policy_file.as_deref(),
+                    )?;
+                    match cli.output {
+                        OutputFormat::Json | OutputFormat::Jsonl => {
+                            println!(
+                                "{}",
+                                serde_json::to_string_pretty(&serde_json::json!({
+                                    "path": path,
+                                    "config": cfg,
+                                }))?
+                            );
+                        }
+                        OutputFormat::Human => {
+                            println!("# Active config: {}", path.display());
+                            println!("{}", sweeprs_platform::config::render_config_toml(&cfg)?);
+                        }
+                    }
+                }
+            }
+        }
     }
 
     Ok(())

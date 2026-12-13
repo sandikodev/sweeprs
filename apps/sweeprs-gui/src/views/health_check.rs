@@ -42,7 +42,7 @@ pub fn render(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
         // Hero summary bar
         ui.card().w_fill().children(|ui| {
             ui.row().w_fill().items_center().gap(16).children(|ui| {
-                if let Some(mascot) = &app.mascot {
+                if let Some(mascot) = app.health_mascot() {
                     ui.image(mascot).size(64.0, 64.0);
                 }
                 ui.column().w_fill().gap(4).children(|ui| {
@@ -61,14 +61,23 @@ pub fn render(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
                     app.start_health_check_scan();
                 }
                 let can_clean = !reclaimable.is_empty();
+                let (clean_label, clean_mode) = if app.prefs.use_quarantine {
+                    ("Clean Safe Items (Quarantine)", ExecutionMode::Quarantine)
+                } else {
+                    ("Clean Safe Items", ExecutionMode::PermanentDelete)
+                };
                 if ui
-                    .button("Clean Safe Items (Quarantine)")
-                    .icon(IconName::Shield)
+                    .button(clean_label)
+                    .icon(if app.prefs.use_quarantine {
+                        IconName::Shield
+                    } else {
+                        IconName::Trash
+                    })
                     .primary()
                     .disabled(!can_clean)
                     .clicked()
                 {
-                    app.execute_health_plan(ExecutionMode::Quarantine);
+                    app.execute_health_plan(clean_mode);
                 }
             });
         });
@@ -186,7 +195,7 @@ fn render_welcome_hero(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
     ui.container(Style::column().fill().items_center().gap(16))
         .children(|ui| {
             ui.spacer();
-            if let Some(mascot) = &app.mascot {
+            if let Some(mascot) = app.health_mascot() {
                 ui.image(mascot).size(156.0, 156.0);
             }
             ui.title("Run your first scan");

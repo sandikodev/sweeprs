@@ -331,22 +331,23 @@ jobs:
 
           json_files = [
               pathlib.Path("packaging/scoop/sweeprs.json.example"),
-              pathlib.Path("apps/sweeprs-gui/package.json"),
-              pathlib.Path("apps/sweeprs-gui/src-tauri/tauri.conf.json"),
-              pathlib.Path("apps/sweeprs-gui/src-tauri/capabilities/default.json"),
           ]
           for path in json_files:
               json.loads(path.read_text(encoding="utf-8"))
 
           toml_files = [
               pathlib.Path("Cargo.toml"),
-              pathlib.Path("apps/sweeprs-gui/src-tauri/Cargo.toml"),
+              pathlib.Path("apps/sweeprs-gui/Cargo.toml"),
               pathlib.Path("packaging/enterprise/policy.toml.example"),
           ]
           for path in toml_files:
               tomllib.loads(path.read_text(encoding="utf-8"))
 
-          ET.fromstring(pathlib.Path("packaging/chocolatey/sweeprs.nuspec.example").read_text(encoding="utf-8"))
+          for xml_path in [
+              pathlib.Path("packaging/chocolatey/sweeprs.nuspec.example"),
+              pathlib.Path("apps/sweeprs-gui/sweeprs-gui.manifest"),
+          ]:
+              ET.fromstring(xml_path.read_text(encoding="utf-8"))
           print("OK: Validated packaging and GUI JSON/TOML/XML manifests.")
 
   supply-chain:

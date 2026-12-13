@@ -550,7 +550,8 @@ fn is_absolute_path(path: &Path) -> bool {
         && bytes[1] == b':'
         && (bytes[2] == b'\\' || bytes[2] == b'/');
     let has_unc = s.starts_with(r"\\");
-    has_drive || has_unc || path.is_absolute()
+    let has_posix_root = s.starts_with('/');
+    has_drive || has_unc || has_posix_root || path.is_absolute()
 }
 
 fn is_drive_or_backslash_path(path: &Path) -> bool {

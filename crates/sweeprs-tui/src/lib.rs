@@ -6,6 +6,8 @@
 use std::fmt::Write as _;
 use std::sync::{Arc, Mutex};
 
+mod mascot;
+
 use sweeprs_core::{
     AnalyzeRequest, ApplyRequest, CleanerEngine, CleanupCandidate, CoreError, DefaultCleanerEngine,
     EngineEvent, EventSink, ExecutionMode, ExecutionOutcome, ExecutionPlan, ExecutionReport,
@@ -458,12 +460,13 @@ fn render_view(view: &TuiViewModel, mode: RenderMode) -> String {
 }
 
 fn render_header(view: &TuiViewModel, mode: RenderMode, buf: &mut String) {
+    let mut info_lines = Vec::new();
     match mode {
         RenderMode::Plain => {
-            let _ = writeln!(buf, "=== sweeprs TUI ===");
+            info_lines.push("=== sweeprs TUI ===".to_string());
         }
         RenderMode::Ansi => {
-            let _ = writeln!(buf, "\x1b[1;36m=== sweeprs TUI ===\x1b[0m");
+            info_lines.push("\x1b[1;36m=== sweeprs TUI ===\x1b[0m".to_string());
         }
     }
 
@@ -473,8 +476,7 @@ fn render_header(view: &TuiViewModel, mode: RenderMode, buf: &mut String) {
         } else {
             profile.family_tags.join(",")
         };
-        let _ = writeln!(
-            buf,
+        info_lines.push(format!(
             "Host: {} [{}] (abi={}) | Boundary: {} | Privilege: {} | Immutable: {}",
             profile.target_id,
             tags,
@@ -482,25 +484,43 @@ fn render_header(view: &TuiViewModel, mode: RenderMode, buf: &mut String) {
             profile.boundary,
             profile.privilege,
             profile.is_immutable
-        );
+        ));
     } else {
-        let _ = writeln!(buf, "Host: <not probed>");
+        info_lines.push("Host: <not probed>".to_string());
     }
 
     let phase_label = format_phase(&view.phase, mode);
-    let _ = writeln!(
-        buf,
+    info_lines.push(format!(
         "Phase: {phase_label} | Panel: {} | Status: {}",
         view.active_panel.title(),
         view.status_message
-    );
+    ));
 
     if let (Some(plan_id), Some(digest)) = (&view.plan_id, &view.plan_digest) {
-        let _ = writeln!(
-            buf,
+        info_lines.push(format!(
             "Plan: {plan_id} | Digest: {digest} | Est. Reclaimable: {}",
             format_bytes(view.total_estimated_bytes)
-        );
+        ));
+    }
+
+    if mode == RenderMode::Ansi {
+        let rows = mascot::SWEEPY_ANSI_MASCOT.len().max(info_lines.len());
+        for idx in 0..rows {
+            let art = mascot::SWEEPY_ANSI_MASCOT
+                .get(idx)
+                .copied()
+                .unwrap_or("                ");
+            let info = info_lines.get(idx).map(String::as_str).unwrap_or("");
+            if info.is_empty() {
+                let _ = writeln!(buf, "{art}");
+            } else {
+                let _ = writeln!(buf, "{art}  {info}");
+            }
+        }
+    } else {
+        for line in info_lines {
+            let _ = writeln!(buf, "{line}");
+        }
     }
 
     if matches!(view.phase, TuiPhase::Applying | TuiPhase::Completed) && view.apply_total > 0 {

@@ -10,7 +10,7 @@
 | :--- | :--- | :--- |
 | **Project Initiator & Lead Steward** | **sandikodev** | Original architecture, core domain contracts (`sweeprs-core`), platform safety boundaries, initial CLI/MCP/TUI/GUI architecture, and release stewardship. |
 
-All workspace crates (`Cargo.toml` and `apps/sweeprs-gui/src-tauri/Cargo.toml`) attribute `sandikodev` and track upstream development at <https://github.com/sandikodev/sweeprs>.
+All workspace crates (`Cargo.toml` and `apps/sweeprs-gui/Cargo.toml`) attribute `sandikodev` and track upstream development at <https://github.com/sandikodev/sweeprs>.
 
 ---
 

@@ -1,8 +1,10 @@
-# sweeprs Native Desktop GUI & System Tray (`apps/sweeprs-gui`)
+# `sweeprs` Native Desktop GUI & System Tray (`apps/sweeprs-gui`)
 
-> **Build Status Note:** `apps/sweeprs-gui` is intentionally **excluded** from the root Cargo workspace (`exclude = ["apps/sweeprs-gui"]` in `Cargo.toml`) because it targets Rust **edition 2024** (`rust-version = "1.92"`) for `cpui`, while the core workspace targets Rust `1.78+`.
+**A lightweight, native Rust desktop cleaner inspired by CCleaner — zero Electron, zero WebView2, ~27 MB idle memory, and reversible Quarantine by default.**
 
-`sweeprs-gui` is a native CPU-rendered Rust desktop GUI and cross-DE system tray built on [`cpui`](https://github.com/DEEIX-AI/cpui) (`winit` + `softbuffer` + `swash` + `AccessKit`), wrapping [`sweeprs-gui-core`](../../crates/sweeprs-gui-core/Cargo.toml) and the single policy-gated `sweeprs-core` / `sweeprs-rules` / `sweeprs-platform` engine. Zero cleanup policy or filesystem traversal logic is duplicated in the UI layer.
+Built on [`cpui`](https://github.com/DEEIX-AI/cpui) (`winit` + `softbuffer` + `swash` + `AccessKit`), `sweeprs-gui` gives you a familiar visual workflow (*Health Check*, *Custom Clean*, *Disk Analyzer*, *Duplicate Finder*, *Startup & Apps*, *Quarantine*, *Virtual Targets*, and *Light/Dark/Auto* themes) backed by the exact same safety-gated engine as the CLI, TUI, and MCP server (`sweeprs-core` / `sweeprs-rules` / `sweeprs-platform`).
+
+> **Developer Note:** `apps/sweeprs-gui` is intentionally **excluded** from the root Cargo workspace (`exclude = ["apps/sweeprs-gui"]` in `Cargo.toml`) because `cpui` targets Rust **edition 2024** (`rust-version = "1.92"`), while the core CLI/TUI/MCP workspace maintains **MSRV 1.78+**.
 
 ---
 

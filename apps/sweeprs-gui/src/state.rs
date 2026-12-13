@@ -20,6 +20,10 @@ use crate::views;
 use crate::worker::{ScanOrigin, WorkerCommand, WorkerEvent, WorkerHandle};
 
 const SWEEPY_MASCOT_PNG: &[u8] = include_bytes!("../../../docs/assets/sweepy-avatar.png");
+const SWEEPY_SCANNING_PNG: &[u8] = include_bytes!("../assets/sweepy-scanning.png");
+const SWEEPY_HAPPY_PNG: &[u8] = include_bytes!("../assets/sweepy-happy.png");
+const SWEEPY_SHIELD_PNG: &[u8] = include_bytes!("../assets/sweepy-shield.png");
+const SWEEPY_SLEEP_PNG: &[u8] = include_bytes!("../assets/sweepy-sleep.png");
 
 /// CCleaner-inspired 3-tab strip inside Custom Clean.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -82,6 +86,10 @@ pub struct SweeprsApp {
     pub prefs: GuiPreferences,
     pub prefs_path: PathBuf,
     pub mascot: Option<Bitmap>,
+    pub mascot_scanning: Option<Bitmap>,
+    pub mascot_happy: Option<Bitmap>,
+    pub mascot_shield: Option<Bitmap>,
+    pub mascot_sleep: Option<Bitmap>,
     pub active_tab: GuiTab,
     pub custom_subtab: CustomCleanSubTab,
     pub configure_tab: ConfigureTab,
@@ -161,6 +169,10 @@ impl SweeprsApp {
         let prefs_path = GuiPreferences::default_config_path();
         let prefs = GuiPreferences::load_from_path(&prefs_path).unwrap_or_default();
         let mascot = Bitmap::from_png(SWEEPY_MASCOT_PNG).ok();
+        let mascot_scanning = Bitmap::from_png(SWEEPY_SCANNING_PNG).ok();
+        let mascot_happy = Bitmap::from_png(SWEEPY_HAPPY_PNG).ok();
+        let mascot_shield = Bitmap::from_png(SWEEPY_SHIELD_PNG).ok();
+        let mascot_sleep = Bitmap::from_png(SWEEPY_SLEEP_PNG).ok();
         let (tray_tx, tray_rx) = mpsc::channel();
         let active_tab = prefs.landing_tab;
         let custom_target_input = initial_target_spec.unwrap_or_else(|| "host".to_string());
@@ -169,6 +181,10 @@ impl SweeprsApp {
             prefs,
             prefs_path,
             mascot,
+            mascot_scanning,
+            mascot_happy,
+            mascot_shield,
+            mascot_sleep,
             active_tab,
             custom_subtab: CustomCleanSubTab::Junk,
             configure_tab: ConfigureTab::Cookies,
@@ -223,6 +239,23 @@ impl SweeprsApp {
             tray_tx,
             tray_rx,
             waker: None,
+        }
+    }
+
+    /// Selects the contextual Sweepy mascot expression for Health Check & status views.
+    #[must_use]
+    pub fn health_mascot(&self) -> Option<&Bitmap> {
+        if self.busy_label.is_some() {
+            self.mascot_scanning.as_ref().or(self.mascot.as_ref())
+        } else if self.last_report.is_some()
+            || self
+                .health_plan
+                .as_ref()
+                .is_some_and(|p| p.total_estimated_bytes == 0)
+        {
+            self.mascot_happy.as_ref().or(self.mascot.as_ref())
+        } else {
+            self.mascot.as_ref()
         }
     }
 

@@ -1,8 +1,10 @@
 # Contributing to `sweeprs`
 
-Thank you for contributing to `sweeprs` (`MIT OR Apache-2.0`, Rust **2021** edition, **MSRV 1.78+**, sync-first with `tokio` banned in [deny.toml](deny.toml)).
+Thank you for helping make `sweeprs` safer, faster, and more useful! Whether you want to add a new cleanup rule pack in TOML, improve docs, build packaging templates, or hack on the Rust core and native GUI, you're in the right place.
 
-Before starting work, read [AGENTS.md](AGENTS.md), [MAINTAINERS.md](MAINTAINERS.md) (project stewardship led by **sandikodev** and community governance), [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md), and [docs/ENGINEERING_PLAYBOOK.md](docs/ENGINEERING_PLAYBOOK.md), then route your idea using [docs/IDEAS_AND_PROPOSALS.md](docs/IDEAS_AND_PROPOSALS.md) and `.github/ISSUE_TEMPLATE/`.
+- **License & Baseline:** `MIT OR Apache-2.0` · Rust **2021** edition (**MSRV 1.78+**) · Sync-first (`tokio` banned in [deny.toml](deny.toml)). *(The `cpui` desktop app in `apps/sweeprs-gui` uses Rust edition 2024 / 1.92+.)*
+- **First-Time Contributors:** Adding a declarative rule pack (`rules/*.toml`) or improving docs/skills is the fastest way to get started.
+- **Core / Platform Contributors:** Before touching engine or boundary code, read [AGENTS.md](AGENTS.md), [MAINTAINERS.md](MAINTAINERS.md) (project stewardship led by **sandikodev**), [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md), and [docs/ENGINEERING_PLAYBOOK.md](docs/ENGINEERING_PLAYBOOK.md), then route ideas via [docs/IDEAS_AND_PROPOSALS.md](docs/IDEAS_AND_PROPOSALS.md) and `.github/ISSUE_TEMPLATE/`.
 
 ---
 

@@ -6,7 +6,10 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
-use sweeprs_core::PolicyOverride;
+use sweeprs_core::{PolicyOverride, SweeprsConfig};
+use sweeprs_platform::config::{
+    default_user_config_path_for_target, load_config_file, save_config_file,
+};
 
 use crate::{GuiTab, Result};
 
@@ -39,6 +42,7 @@ pub struct GuiPreferences {
     pub sidebar_collapsed: bool,
     pub show_tray_icon: bool,
     pub minimize_to_tray: bool,
+    pub use_quarantine: bool,
     pub compatible_rules_only: bool,
     pub min_age_hours_temp: u64,
     pub skip_browser_prompt: bool,
@@ -59,6 +63,7 @@ impl Default for GuiPreferences {
             sidebar_collapsed: false,
             show_tray_icon: true,
             minimize_to_tray: true,
+            use_quarantine: true,
             compatible_rules_only: true,
             min_age_hours_temp: 24,
             skip_browser_prompt: false,
@@ -84,71 +89,134 @@ impl GuiPreferences {
         Self::default_config_path_from_env(std::env::consts::OS, &env)
     }
 
-    /// Resolves the deterministic user preferences path from OS and environment map.
+    /// Resolves the deterministic user config path (`config.toml`) from OS and environment map.
     #[must_use]
     pub fn default_config_path_from_env(os: &str, env: &HashMap<String, String>) -> PathBuf {
-        if os.eq_ignore_ascii_case("windows") {
-            if let Some(app_data) = env
-                .get("APPDATA")
-                .or_else(|| env.get("AppData"))
-                .filter(|v| !v.trim().is_empty())
-            {
-                return PathBuf::from(app_data)
-                    .join("sweeprs")
-                    .join("gui-preferences.toml");
-            }
-        }
-        if let Some(xdg) = env.get("XDG_CONFIG_HOME").filter(|v| !v.trim().is_empty()) {
-            return PathBuf::from(xdg)
-                .join("sweeprs")
-                .join("gui-preferences.toml");
-        }
-        if let Some(home) = env
+        let home_dir = env
             .get("HOME")
             .or_else(|| env.get("USERPROFILE"))
-            .filter(|v| !v.trim().is_empty())
-        {
-            return PathBuf::from(home)
-                .join(".config")
-                .join("sweeprs")
-                .join("gui-preferences.toml");
-        }
-        std::env::temp_dir()
-            .join("sweeprs")
-            .join("gui-preferences.toml")
+            .map(PathBuf::from)
+            .unwrap_or_default();
+        default_user_config_path_for_target(os, &home_dir, env)
     }
 
-    /// Loads preferences from `path`, returning defaults when the file does not exist yet.
+    /// Maps a [`SweeprsConfig`] into [`GuiPreferences`].
+    #[must_use]
+    pub fn from_sweeprs_config(cfg: &SweeprsConfig) -> Self {
+        let theme_mode = match cfg.gui.theme_mode.as_str() {
+            "light" => ThemeMode::Light,
+            "dark" => ThemeMode::Dark,
+            _ => ThemeMode::Auto,
+        };
+        let menu_layout = match cfg.gui.menu_layout.as_str() {
+            "flat" => MenuLayout::Flat,
+            _ => MenuLayout::Categorized,
+        };
+        let landing_tab = match cfg.gui.landing_tab.as_str() {
+            "custom_clean" => GuiTab::CustomClean,
+            "disk_analyzer" => GuiTab::DiskAnalyzer,
+            "duplicate_finder" => GuiTab::DuplicateFinder,
+            "startup_and_apps" => GuiTab::StartupAndApps,
+            "quarantine" => GuiTab::Quarantine,
+            "virtual_targets" => GuiTab::VirtualTargets,
+            "settings" => GuiTab::Settings,
+            _ => GuiTab::HealthCheck,
+        };
+        Self {
+            theme_mode,
+            menu_layout,
+            landing_tab,
+            sidebar_collapsed: cfg.gui.sidebar_collapsed,
+            show_tray_icon: cfg.gui.show_tray_icon,
+            minimize_to_tray: cfg.gui.minimize_to_tray,
+            use_quarantine: cfg.general.use_quarantine,
+            compatible_rules_only: cfg.general.compatible_rules_only,
+            min_age_hours_temp: cfg.general.min_age_hours_temp,
+            skip_browser_prompt: cfg.gui.skip_browser_prompt,
+            trusted_cookie_sites: cfg.gui.trusted_cookie_sites.clone(),
+            include_paths: cfg.general.include_paths.clone(),
+            exclude_globs: cfg.general.exclude_globs.clone(),
+            protected_paths: cfg.policy.extra_protected_prefixes.clone(),
+            schedule_enabled: cfg.gui.schedule_enabled,
+            schedule_interval_days: cfg.gui.schedule_interval_days,
+        }
+    }
+
+    /// Applies these preferences into an existing [`SweeprsConfig`], preserving CLI/TUI/MCP sections.
+    pub fn apply_to_sweeprs_config(&self, cfg: &mut SweeprsConfig) {
+        cfg.general.use_quarantine = self.use_quarantine;
+        cfg.general.compatible_rules_only = self.compatible_rules_only;
+        cfg.general.min_age_hours_temp = self.min_age_hours_temp;
+        cfg.general.include_paths = self.include_paths.clone();
+        cfg.general.exclude_globs = self.exclude_globs.clone();
+        cfg.policy.extra_protected_prefixes = self.protected_paths.clone();
+
+        cfg.gui.theme_mode = match self.theme_mode {
+            ThemeMode::Auto => "auto",
+            ThemeMode::Light => "light",
+            ThemeMode::Dark => "dark",
+        }
+        .to_string();
+        cfg.gui.menu_layout = match self.menu_layout {
+            MenuLayout::Categorized => "categorized",
+            MenuLayout::Flat => "flat",
+        }
+        .to_string();
+        cfg.gui.landing_tab = self.landing_tab.as_str().to_string();
+        cfg.gui.sidebar_collapsed = self.sidebar_collapsed;
+        cfg.gui.show_tray_icon = self.show_tray_icon;
+        cfg.gui.minimize_to_tray = self.minimize_to_tray;
+        cfg.gui.skip_browser_prompt = self.skip_browser_prompt;
+        cfg.gui.trusted_cookie_sites = self.trusted_cookie_sites.clone();
+        cfg.gui.schedule_enabled = self.schedule_enabled;
+        cfg.gui.schedule_interval_days = self.schedule_interval_days;
+    }
+
+    /// Loads preferences from universal `config.toml` (or legacy `gui-preferences.toml`),
+    /// returning defaults when neither file exists yet.
     ///
     /// # Errors
     ///
     /// Returns [`crate::GuiError`] if reading or parsing the TOML file fails.
     pub fn load_from_path(path: &Path) -> Result<Self> {
-        if !path.exists() {
-            return Ok(Self::default());
+        if path.exists() {
+            if let Ok(cfg) = load_config_file(path) {
+                return Ok(Self::from_sweeprs_config(&cfg));
+            }
+            let raw = fs::read_to_string(path)?;
+            return toml::from_str(&raw).map_err(|err| crate::GuiError::PolicyFile {
+                path: path.to_path_buf(),
+                reason: format!("invalid preferences TOML: {err}"),
+            });
         }
-        let raw = fs::read_to_string(path)?;
-        toml::from_str(&raw).map_err(|err| crate::GuiError::PolicyFile {
-            path: path.to_path_buf(),
-            reason: format!("invalid gui preferences TOML: {err}"),
-        })
+        if let Some(legacy_path) = path.parent().map(|d| d.join("gui-preferences.toml")) {
+            if legacy_path.exists() {
+                let raw = fs::read_to_string(&legacy_path)?;
+                return toml::from_str(&raw).map_err(|err| crate::GuiError::PolicyFile {
+                    path: legacy_path,
+                    reason: format!("invalid legacy gui preferences TOML: {err}"),
+                });
+            }
+        }
+        Ok(Self::default())
     }
 
-    /// Saves preferences cleanly as formatted TOML to `path`.
+    /// Saves preferences into the universal `config.toml`, preserving non-GUI sections.
     ///
     /// # Errors
     ///
     /// Returns [`crate::GuiError`] if parent directory creation, serialization, or write fails.
     pub fn save_to_path(&self, path: &Path) -> Result<()> {
-        if let Some(parent) = path.parent() {
-            fs::create_dir_all(parent)?;
-        }
-        let raw = toml::to_string_pretty(self).map_err(|err| crate::GuiError::PolicyFile {
+        let mut cfg = if path.exists() {
+            load_config_file(path).unwrap_or_default()
+        } else {
+            SweeprsConfig::default()
+        };
+        self.apply_to_sweeprs_config(&mut cfg);
+        save_config_file(path, &cfg).map_err(|err| crate::GuiError::PolicyFile {
             path: path.to_path_buf(),
-            reason: format!("failed to serialize gui preferences: {err}"),
-        })?;
-        fs::write(path, raw)?;
-        Ok(())
+            reason: err.to_string(),
+        })
     }
 
     /// Converts user-configured protected paths into a [`PolicyOverride`] fragment.
@@ -176,11 +244,25 @@ mod tests {
             GuiPreferences::default_config_path_from_env("windows", &win_env),
             PathBuf::from(r"C:\Users\dev\AppData\Roaming")
                 .join("sweeprs")
-                .join("gui-preferences.toml")
+                .join("config.toml")
+        );
+
+        let mut mac_env = HashMap::new();
+        mac_env.insert("HOME".to_string(), "/Users/dev".into());
+        assert_eq!(
+            GuiPreferences::default_config_path_from_env("macos", &mac_env),
+            PathBuf::from("/Users/dev/Library/Application Support/sweeprs/config.toml")
+        );
+
+        let mut linux_env = HashMap::new();
+        linux_env.insert("HOME".to_string(), "/home/dev".into());
+        assert_eq!(
+            GuiPreferences::default_config_path_from_env("linux", &linux_env),
+            PathBuf::from("/home/dev/.config/sweeprs/config.toml")
         );
 
         let dir = std::env::temp_dir().join(format!("sweeprs-pref-test-{}", std::process::id()));
-        let file = dir.join("gui-preferences.toml");
+        let file = dir.join("config.toml");
         let prefs = GuiPreferences {
             theme_mode: ThemeMode::Dark,
             menu_layout: MenuLayout::Flat,

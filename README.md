@@ -4,9 +4,9 @@
 
 # `sweeprs`
 
-**Open-source, safety-first CCleaner alternative in Rust — Native GUI, TUI, CLI, and Agentic MCP Server.**
+**Fast, zero-bloat, cross-platform system cleaner in Rust — Native GUI, CLI, TUI & AI-Agent-Friendly MCP alternative to CCleaner.**
 
-*Auditable, deterministic, reversible by default (`Quarantine`), and zero-telemetry for humans, workstations, WSL/containers, and AI agents.*
+*Lightweight (~27 MB RAM), zero telemetry, and configurable to your system — built for everyday desktops, power users, WSL/containers, and AI agents.*
 
 [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-0f766e.svg)](LICENSE-MIT)
 [![Rust](https://img.shields.io/badge/rust-1.78%2B%20core%20%7C%201.92%2B%20cpui-ea580c.svg)](Cargo.toml)
@@ -21,13 +21,22 @@
 
 ## Why `sweeprs`?
 
-Commercial PC cleaners often mix genuinely useful disk hygiene with bloat, upsells, telemetry, opaque registry edits, or destructive defaults. `sweeprs` rebuilds that entire ergonomics layer on transparent Rust foundations:
+Traditional PC cleaners often bundle useful disk hygiene with upsells, telemetry, opaque registry edits, or risky one-click deletes. `sweeprs` rebuilds the entire cleanup experience on transparent, safety-first Rust:
 
-- **Native CPU-Rendered Desktop GUI (`apps/sweeprs-gui` via [`cpui`](https://github.com/DEEIX-AI/cpui)):** Authentic CCleaner-inspired workflow (*Health Check*, *Custom Clean* with category trees, *Disk Analyzer*, *Duplicate Finder*, *Startup & Apps*, *Quarantine*, *Virtual Targets*, and *Light/Dark/Auto* themes) — **zero WebView2/Chromium/Electron**, ~27 MB idle memory, and multi-DE native system tray (`Windows`, `macOS`, `KDE`, `GNOME`, `XFCE`, `Hyprland`, `Sway`, `i3`).
-- **Two-Phase Digest & Quarantine by Default:** `scan` computes a read-only `ExecutionPlan` pinned with a SHA-256 `plan_digest`; `apply` defaults to atomic, recoverable staging via `QuarantineManager` with directory-merge `restore`.
-- **Single Source of Truth:** GUI, TUI, CLI, and JSON-RPC 2.0 MCP server all drive the exact same policy-gated engine (`CleanerEngine`, `SafetyPolicy`, `PlatformAdapter`).
-- **Virtual & Multi-OS Awareness:** Seamlessly target `host`, `wsl:<distro>`, `docker:<container>`, `podman:<container>`, or isolated `path:<dir>` sandboxes under strict privilege and host-bridge boundaries.
-- **Open Governance from Day One:** Modular hexagonal workspace, JSON Schema rule governance, ADR records, and clear contribution paths ([CONTRIBUTING.md](CONTRIBUTING.md), [MAINTAINERS.md](MAINTAINERS.md)).
+- **Lightweight Native Desktop GUI (No Electron):** Familiar CCleaner-style workflow (*Health Check*, *Custom Clean*, *Disk Analyzer*, *Duplicate Finder*, *Startup & Apps*, *Quarantine*, *Virtual Targets*, and *Light/Dark/Auto* themes) rendered natively on CPU via [`cpui`](https://github.com/DEEIX-AI/cpui) — **zero WebView2/Chromium**, ~27 MB idle memory, and native system tray (`Windows`, `macOS`, `KDE`, `GNOME`, `XFCE`, `Hyprland`, `Sway`, `i3`).
+- **System-Native Configuration:** All preferences (theme, layout, schedules, includes/exclusions, and optional Quarantine undo buffer) live cleanly in your OS's standard config directory (`~/.config/sweeprs/gui-preferences.toml` on Linux, `~/Library/Application Support/sweeprs/gui-preferences.toml` on macOS, `%APPDATA%\sweeprs\gui-preferences.toml` on Windows).
+- **AI-Agent-Friendly (`MCP` + `SKILL.md`):** Built-in stdio JSON-RPC 2.0 Model Context Protocol server (`sweeprs mcp serve`) with policy guardrails and ready-to-use `SKILL.md` playbooks so AI assistants can audit and clean safely without rogue `rm -rf`.
+- **One Engine, Four Interfaces:** Native GUI, CLI, interactive TUI, and MCP server all run on the exact same policy-gated engine (`CleanerEngine`, `SafetyPolicy`, `PlatformAdapter`) — zero duplicated rules or inconsistent behavior.
+- **Works Across Hosts, WSL & Containers:** Safely target `host`, `wsl:<distro>`, `docker:<container>`, `podman:<container>`, or isolated `path:<dir>` sandboxes under strict privilege and filesystem boundaries.
+- **Zero Telemetry & Open Governance:** 100% open source (`MIT OR Apache-2.0`), zero tracking, zero ads, and transparent community rule packs ([CATALOG.md](CATALOG.md), [CONTRIBUTING.md](CONTRIBUTING.md), [MAINTAINERS.md](MAINTAINERS.md)).
+
+### Built for Every Workflow
+
+| Who You Are | Recommended Interface | What You Get |
+| :--- | :--- | :--- |
+| **Desktop Users** | `sweeprs-gui` (Native `cpui`) | Visual Health Check, Custom Clean, Disk Analyzer, Duplicate Finder & System Tray |
+| **Terminal & DevOps** | `sweeprs` (CLI) / `sweeprs-tui` | Scriptable JSON/JSONL pipelines, interactive VT100 TUI, WSL & container cleanup |
+| **AI Agents & IDEs** | `sweeprs mcp serve` | Agent-friendly MCP tools, `policy.toml` safety caps & `SKILL.md` playbooks |
 
 ---
 
@@ -49,6 +58,10 @@ Commercial PC cleaners often mix genuinely useful disk hygiene with bloat, upsel
 ---
 
 ## Part II — Quickstart
+
+<div align="center">
+  <img src="docs/assets/demo-cli-tui.gif" alt="sweeprs CLI and MCP workflow demo" width="760" />
+</div>
 
 ### 1. Build & Run the Native Desktop GUI (`cpui`)
 
@@ -74,35 +87,47 @@ cargo install --path crates/sweeprs-cli
 cargo install --path crates/sweeprs-tui
 ```
 
-```bash
-# Detect TargetProfile (target_id, family_tags, abi, boundary, privilege)
-sweeprs profile
+#### 30-Second Safe Cleanup
 
-# Discover available virtual runtime targets (host, WSL, Docker, Podman)
+```bash
+# 1. Preview what can be cleaned (read-only dry run -> outputs a plan + SHA-256 digest)
+sweeprs scan --max-risk safe --out-plan /tmp/sweeprs-plan.json
+
+# 2. Move matched files to recoverable Quarantine (never permanent delete by default)
+sweeprs apply --plan-file /tmp/sweeprs-plan.json --digest sha256:<plan_digest> --mode quarantine
+
+# 3. Inspect quarantined items, restore if needed, or prune old entries
+sweeprs quarantine list
+sweeprs quarantine restore <entry_id>
+sweeprs quarantine prune --max-age-days 14
+```
+
+#### Explore Disk, Duplicates & Virtual Targets
+
+```bash
+# Detect current OS/sandbox profile & discover available virtual targets (host, WSL, Docker, Podman)
+sweeprs profile
 sweeprs targets list
 
-# Scope scan cleanly to a sandbox directory or virtual target
+# Scope a scan cleanly to a sandbox directory or virtual target
 sweeprs --target path:/tmp/my-sandbox scan --max-risk safe --out-plan /tmp/sandbox-plan.json
 # Other supported specs: --target host | --target docker:<name> | --target podman:<name> | --target wsl:<distro>
 
-# Rank largest directories/files safely (no symlink/reparse traversal)
+# Rank largest directories/files safely (never follows symlinks or NTFS reparse points)
 sweeprs analyze ~ --max-depth 3 --top 15 --min-mb 10
 
 # Find duplicate files (SHA-256) or inspect startup & installed apps
 sweeprs duplicates ~ --min-kb 100
 sweeprs startup
+```
 
-# Phase 1: AnalyzeOnly dry-run -> Phase 2: Reversible Quarantine
-sweeprs scan --max-risk safe --out-plan /tmp/sweeprs-plan.json
-sweeprs apply --plan-file /tmp/sweeprs-plan.json --digest sha256:<plan_digest> --mode quarantine
+#### AI Agent MCP Server & Terminal UI
 
-# Inspect staged entries, restore, or prune
-sweeprs quarantine list
-sweeprs quarantine restore <entry_id>
-sweeprs quarantine prune --max-age-days 14
-
-# Start synchronous stdio JSON-RPC 2.0 MCP server or TUI
+```bash
+# Start synchronous stdio JSON-RPC 2.0 MCP server (for Claude, Cursor, Windsurf, etc.)
 sweeprs mcp serve
+
+# Or launch the interactive terminal UI
 sweeprs-tui
 ```
 
@@ -111,6 +136,12 @@ For OS-specific `policy.toml` discovery order, see [docs/DISTRIBUTION_AND_PACKAG
 ---
 
 ## Part III — Architecture & Community Hub
+
+<div align="center">
+  <img src="docs/assets/architecture-flow.svg" alt="sweeprs Two-Phase Digest and Quarantine Safety Flow" width="100%" />
+  <br/><br/>
+  <img src="docs/assets/config-hierarchy.svg" alt="sweeprs Universal Configuration Architecture" width="100%" />
+</div>
 
 ```text
 apps/sweeprs-gui (cpui + tray-icon/ksni) ─┐

@@ -29,10 +29,10 @@ sha2 = "0.10"
 clap = { version = "4.5", features = ["derive"] }
 
 # Internal workspace crates
-sweeprs-core = { path = "crates/sweeprs-core" }
-sweeprs-rules = { path = "crates/sweeprs-rules" }
-sweeprs-platform = { path = "crates/sweeprs-platform" }
-sweeprs-mcp = { path = "crates/sweeprs-mcp" }
-sweeprs-cli = { path = "crates/sweeprs-cli" }
-sweeprs-tui = { path = "crates/sweeprs-tui" }
-sweeprs-gui-core = { path = "crates/sweeprs-gui-core" }
+sweeprs-core = { version = "0.1.0", path = "crates/sweeprs-core" }
+sweeprs-rules = { version = "0.1.0", path = "crates/sweeprs-rules" }
+sweeprs-platform = { version = "0.1.0", path = "crates/sweeprs-platform" }
+sweeprs-mcp = { version = "0.1.0", path = "crates/sweeprs-mcp" }
+sweeprs-cli = { version = "0.1.0", path = "crates/sweeprs-cli" }
+sweeprs-tui = { version = "0.1.0", path = "crates/sweeprs-tui" }
+sweeprs-gui-core = { version = "0.1.0", path = "crates/sweeprs-gui-core" }

@@ -2,25 +2,22 @@
 //! `QuarantineManager`, active `target_spec`, and `GuiBootstrap` snapshots.
 
 use std::collections::HashMap;
-use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 use sweeprs_core::{
     AnalyzeReport, AnalyzeRequest, ApplyRequest, BoundaryPosture, CleanerEngine, CleanupCandidate,
     CleanupFilter, CoreError, DefaultCleanerEngine, EngineEvent, EventSink, ExecutionPlan,
-    ExecutionReport, NoopSink, PlatformAdapter, PolicyOverride, QuarantineEntry, QuarantineManager,
-    RiskTier, RuleDefinition, SafetyPolicy, ScanRequest, TargetKind, TargetProfile,
-    CURRENT_SCHEMA_VERSION,
+    ExecutionReport, NoopSink, PlatformAdapter, QuarantineEntry, QuarantineManager, RiskTier,
+    RuleDefinition, SafetyPolicy, ScanRequest, TargetKind, TargetProfile,
 };
 use sweeprs_platform::{
-    default_system_policy_paths_with_env, discover_targets_with_runner, HostPlatformAdapter,
+    config::discover_policy_override_with_env, discover_targets_with_runner, HostPlatformAdapter,
     OsTargetCommandRunner, PlatformDetector, PlatformError, TargetCommandRunner, VirtualTarget,
 };
 use sweeprs_rules::{
-    build_catalog, load_policy_override_file, CatalogMode, CatalogSection, RuleCatalog, RulesError,
-    TomlRuleProvider,
+    build_catalog, CatalogMode, CatalogSection, RuleCatalog, RulesError, TomlRuleProvider,
 };
 use thiserror::Error;
 
@@ -564,7 +561,11 @@ fn build_engine(
     };
     let host_profile = PlatformDetector::with_env(env_map.clone()).detect_profile()?;
     let policy_override =
-        discover_policy_override(&host_profile, &env_map, config.policy_file.as_deref())?;
+        discover_policy_override_with_env(&host_profile, &env_map, config.policy_file.as_deref())
+            .map_err(|err| GuiError::PolicyFile {
+            path: config.policy_file.clone().unwrap_or_default(),
+            reason: err.to_string(),
+        })?;
 
     let effective_bridge = config.allow_host_bridge
         || policy_override
@@ -623,73 +624,6 @@ fn build_engine(
     Ok(engine)
 }
 
-fn discover_policy_override(
-    host_profile: &TargetProfile,
-    env: &HashMap<String, String>,
-    explicit_policy_file: Option<&Path>,
-) -> Result<Option<PolicyOverride>> {
-    if let Some(path) = explicit_policy_file {
-        return load_policy_override(path).map(Some);
-    }
-
-    for candidate in default_system_policy_paths_with_env(host_profile, env) {
-        if fs::metadata(&candidate).is_ok_and(|meta| meta.is_file()) {
-            return load_policy_override(&candidate).map(Some);
-        }
-    }
-
-    Ok(None)
-}
-
-fn load_policy_override(path: &Path) -> Result<PolicyOverride> {
-    let ext = path
-        .extension()
-        .and_then(|e| e.to_str())
-        .map(str::to_ascii_lowercase);
-
-    let parsed = match ext.as_deref() {
-        Some("json") => {
-            let raw = fs::read_to_string(path).map_err(|err| GuiError::PolicyFile {
-                path: path.to_path_buf(),
-                reason: err.to_string(),
-            })?;
-            serde_json::from_str::<PolicyOverride>(&raw).map_err(|err| GuiError::PolicyFile {
-                path: path.to_path_buf(),
-                reason: err.to_string(),
-            })?
-        }
-        Some("toml") => load_policy_override_file(path)?,
-        _ => {
-            let raw = fs::read_to_string(path).map_err(|err| GuiError::PolicyFile {
-                path: path.to_path_buf(),
-                reason: err.to_string(),
-            })?;
-            if raw.trim_start().starts_with('{') {
-                serde_json::from_str::<PolicyOverride>(&raw).map_err(|err| {
-                    GuiError::PolicyFile {
-                        path: path.to_path_buf(),
-                        reason: err.to_string(),
-                    }
-                })?
-            } else {
-                load_policy_override_file(path)?
-            }
-        }
-    };
-
-    if parsed.schema_version == 0 || parsed.schema_version > CURRENT_SCHEMA_VERSION {
-        return Err(GuiError::PolicyFile {
-            path: path.to_path_buf(),
-            reason: format!(
-                "unsupported schema_version {} (supported: 1..={CURRENT_SCHEMA_VERSION})",
-                parsed.schema_version
-            ),
-        });
-    }
-
-    Ok(parsed)
-}
-
 fn default_quarantine_dir(profile: &TargetProfile, env: &HashMap<String, String>) -> PathBuf {
     if profile.target_id == "windows_native" {
         if let Some(local_app_data) = env
@@ -726,6 +660,9 @@ fn default_quarantine_dir(profile: &TargetProfile, env: &HashMap<String, String>
 
 #[cfg(test)]
 mod tests {
+    use std::fs;
+    use std::path::Path;
+
     use super::*;
     use std::sync::atomic::{AtomicU64, Ordering};
     use sweeprs_core::{ExecutionMode, OutcomeStatus, RiskTier, VecSink};
@@ -780,7 +717,12 @@ mod tests {
         ));
         let _ = fs::remove_dir_all(&root);
         fs::create_dir_all(&root).expect("temp workspace dir should be created");
-        fs::canonicalize(&root).unwrap_or(root)
+        let canonical = fs::canonicalize(&root).unwrap_or(root);
+        #[cfg(windows)]
+        if let Some(stripped) = canonical.to_string_lossy().strip_prefix(r"\\?\") {
+            return PathBuf::from(stripped);
+        }
+        canonical
     }
 
     fn base_env(home: &Path) -> HashMap<String, String> {

@@ -1,6 +1,6 @@
 [package]
 name = "sweeprs-cli"
-description = "Ergonomic CLI frontend with human, JSON, and JSONL event streaming for sweeprs"
+description = "Fast, zero-bloat cross-platform system cleaner CLI, TUI & AI-Agent-Friendly MCP server in Rust"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

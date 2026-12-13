@@ -11,6 +11,7 @@
 //! - [`windows_wsl`] — WSL1/WSL2 `/proc/version` probing & `/mnt/<drive>` boundary isolation
 
 pub mod android;
+pub mod config;
 pub mod duplicates;
 pub mod inspector;
 pub mod linux;
@@ -2137,7 +2138,7 @@ mod tests {
         ));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
-        dir
+        fs::canonicalize(&dir).unwrap_or(dir)
     }
 
     fn linux_profile(home: PathBuf, temp: PathBuf) -> TargetProfile {
@@ -2219,26 +2220,29 @@ mod tests {
     fn authorize_path_enforces_wsl_bridge_termux_macos_immutable_and_windows_guards() {
         let adapter = HostPlatformAdapter::new();
 
-        // WSL /mnt/<drive> vs policy.allow_host_bridge
-        let mut wsl_profile = linux_profile(PathBuf::from("/home/dev"), PathBuf::from("/tmp"));
-        wsl_profile.target_id = "windows_wsl".to_string();
-        wsl_profile.boundary = BoundaryPosture::IsolatedGuest;
-        let mut wsl_policy = SafetyPolicy::default_for(&wsl_profile);
-        assert!(adapter
-            .authorize_path(
-                Path::new("/mnt/c/Users/dev/Temp"),
-                &wsl_profile,
-                &wsl_policy
-            )
-            .is_err());
-        wsl_policy.allow_host_bridge = true;
-        assert!(adapter
-            .authorize_path(
-                Path::new("/mnt/c/Users/dev/Temp"),
-                &wsl_profile,
-                &wsl_policy
-            )
-            .is_ok());
+        // WSL /mnt/<drive> vs policy.allow_host_bridge (Unix-style WSL guest paths)
+        #[cfg(unix)]
+        {
+            let mut wsl_profile = linux_profile(PathBuf::from("/home/dev"), PathBuf::from("/tmp"));
+            wsl_profile.target_id = "windows_wsl".to_string();
+            wsl_profile.boundary = BoundaryPosture::IsolatedGuest;
+            let mut wsl_policy = SafetyPolicy::default_for(&wsl_profile);
+            assert!(adapter
+                .authorize_path(
+                    Path::new("/mnt/c/Users/dev/Temp"),
+                    &wsl_profile,
+                    &wsl_policy
+                )
+                .is_err());
+            wsl_policy.allow_host_bridge = true;
+            assert!(adapter
+                .authorize_path(
+                    Path::new("/mnt/c/Users/dev/Temp"),
+                    &wsl_profile,
+                    &wsl_policy
+                )
+                .is_ok());
+        }
 
         // Android Termux $PREFIX / $HOME
         let mut env = HashMap::new();
@@ -2832,29 +2836,32 @@ mod tests {
         wsl_profile.boundary = BoundaryPosture::IsolatedGuest;
         let mut wsl_policy = SafetyPolicy::default_for(&wsl_profile);
 
-        let blocked_err = adapter
-            .analyze_disk(
+        #[cfg(unix)]
+        {
+            let blocked_err = adapter
+                .analyze_disk(
+                    &AnalyzeRequest {
+                        root: PathBuf::from("/mnt/c/Users/dev"),
+                        ..AnalyzeRequest::default()
+                    },
+                    &wsl_profile,
+                    &wsl_policy,
+                )
+                .unwrap_err();
+            assert!(matches!(blocked_err, CoreError::PolicyViolation(_)));
+
+            wsl_policy.allow_host_bridge = true;
+            let allowed_res = adapter.analyze_disk(
                 &AnalyzeRequest {
                     root: PathBuf::from("/mnt/c/Users/dev"),
                     ..AnalyzeRequest::default()
                 },
                 &wsl_profile,
                 &wsl_policy,
-            )
-            .unwrap_err();
-        assert!(matches!(blocked_err, CoreError::PolicyViolation(_)));
-
-        wsl_policy.allow_host_bridge = true;
-        let allowed_res = adapter.analyze_disk(
-            &AnalyzeRequest {
-                root: PathBuf::from("/mnt/c/Users/dev"),
-                ..AnalyzeRequest::default()
-            },
-            &wsl_profile,
-            &wsl_policy,
-        );
-        // On a Linux test host `/mnt/c/Users/dev` does not exist, so it passes policy and hits I/O NotFound.
-        assert!(!matches!(allowed_res, Err(CoreError::PolicyViolation(_))));
+            );
+            // On a Linux test host `/mnt/c/Users/dev` does not exist, so it passes policy and hits I/O NotFound.
+            assert!(!matches!(allowed_res, Err(CoreError::PolicyViolation(_))));
+        }
 
         // Also verify real directory gated by `host_bridge_prefixes` on `IsolatedGuest`.
         let base = unique_temp_dir("wsl-bridge-live");

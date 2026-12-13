@@ -4,8 +4,10 @@ use std::io::{self, BufRead, IsTerminal, Write};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use sweeprs_core::{DefaultCleanerEngine, QuarantineManager, ScanRequest, TargetProfile};
-use sweeprs_platform::HostPlatformAdapter;
+use sweeprs_core::{
+    DefaultCleanerEngine, QuarantineManager, ScanRequest, TargetProfile, TuiRendererMode,
+};
+use sweeprs_platform::{config::load_effective_config, HostPlatformAdapter, PlatformDetector};
 use sweeprs_rules::TomlRuleProvider;
 use sweeprs_tui::{AnsiRenderer, CommandAction, PlainTextRenderer, TerminalRenderer, TuiHost};
 
@@ -59,11 +61,21 @@ fn default_quarantine_dir(profile: &TargetProfile) -> PathBuf {
 
 fn run() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let renderer = select_renderer(
-        &args,
-        io::stdout().is_terminal(),
-        std::env::var_os("NO_COLOR").is_some(),
-    );
+    let probe = PlatformDetector::new().detect_profile()?;
+    let (_, cfg) = load_effective_config(&probe, None)?;
+    let is_tty = io::stdout().is_terminal();
+    let no_color = std::env::var_os("NO_COLOR").is_some();
+    let renderer: Box<dyn TerminalRenderer> = if args.iter().any(|a| a == "--plain") {
+        Box::new(PlainTextRenderer::new())
+    } else if args.iter().any(|a| a == "--ansi") {
+        Box::new(AnsiRenderer::new())
+    } else {
+        match cfg.tui.renderer {
+            TuiRendererMode::Plain => Box::new(PlainTextRenderer::new()),
+            TuiRendererMode::Ansi => Box::new(AnsiRenderer::new()),
+            TuiRendererMode::Auto => select_renderer(&args, is_tty, no_color),
+        }
+    };
 
     let platform = HostPlatformAdapter::new();
     let profile = platform.detect_profile()?;

@@ -15,6 +15,9 @@ pub fn render_quarantine(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
     ui.column().fill().gap(12).children(|ui| {
         ui.card().w_fill().children(|ui| {
             ui.row().w_fill().items_center().gap(10).children(|ui| {
+                if let Some(mascot) = app.mascot_shield.as_ref().or(app.mascot.as_ref()) {
+                    ui.image(mascot).size(44.0, 44.0);
+                }
                 ui.column().w_fill().gap(2).children(|ui| {
                     ui.heading(format!(
                         "Reversible Quarantine ({} entry(ies) • {})",
@@ -46,7 +49,11 @@ pub fn render_quarantine(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
                 ui.container(Style::column().fill().items_center().gap(10))
                     .children(|ui| {
                         ui.spacer();
-                        ui.icon(IconName::Undo);
+                        if let Some(mascot) = app.mascot_sleep.as_ref().or(app.mascot.as_ref()) {
+                            ui.image(mascot).size(96.0, 96.0);
+                        } else {
+                            ui.icon(IconName::Undo);
+                        }
                         ui.heading("Quarantine is empty");
                         ui.text("Files moved during Quarantine Clean or Duplicate Finder appear here for one-click restore.")
                             .muted();
@@ -237,6 +244,26 @@ pub fn render_settings(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
                                 }
                             }
                         });
+                    });
+
+                    ui.card().w_fill().children(|ui| {
+                        ui.heading("Cleanup & System Preferences");
+                        if ui
+                            .checkbox(
+                                &mut app.prefs.use_quarantine,
+                                "Stage cleaned items in Quarantine (optional undo buffer; uncheck to delete directly)",
+                            )
+                            .changed()
+                        {
+                            app.save_preferences();
+                        }
+                        ui.text(format!(
+                            "Preferences saved to: {}",
+                            app.prefs_path.display()
+                        ))
+                        .mono()
+                        .text_sm()
+                        .muted();
                     });
 
                     ui.card().w_fill().children(|ui| {
