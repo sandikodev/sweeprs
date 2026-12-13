@@ -33,7 +33,7 @@ Before making your first edit:
    ```
 2. Record which files are already dirty or untracked so you never accidentally stage, reset, or overwrite them.
 3. If `agent-bridge` (or an equivalent peer-discovery tool) is available, check active peers (`peers`) to see which sessions are `busy` in this repository (`main` vs `secondary`).
-4. If your task touches many crates concurrently with a busy peer on the same files, prefer an isolated workspace (`git worktree` or your harness's `share`/`branch` workspace mode) instead of editing in-place on `main`.
+4. **One worktree per OpenCode/ACP tab:** Because `agent-bridge` derives OpenCode peer slots from `cwd` (`opencode-<basename(cwd)>`), opening multiple OpenCode tabs in `/home/dev/ccleaner-rust` overwrites the same `opencode-ccleaner-rust` slot. Give each parallel worker tab its own `git worktree` (for example `/tmp/opencode/sweeprs-tui` or `/tmp/opencode/sweeprs-gui`) so every tab gets a unique peer name. Use a native OpenCode model on worker tabs if you need external `wake-on-idle`, or launch isolated `invoke_subagent` (`Workspace: "branch"` / `"share"`) workers from a single `antigravity-acp` orchestrator tab.
 
 ### Step 2: Isolated Build & Dual-Host Verification
 
