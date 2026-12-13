@@ -10,7 +10,7 @@ use sweeprs_core::{
     ExecutionReport, QuarantineEntry, RiskTier, TargetKind, TargetProfile,
 };
 use sweeprs_gui_core::{
-    DuplicateReport, DuplicateScanRequest, GuiBootstrap, GuiConfig, GuiPreferences, GuiTab,
+    DuplicateReport, DuplicateScanRequest, GuiBootstrap, GuiLaunchConfig, GuiPreferences, GuiTab,
     RunningProgram, SystemInspectionSnapshot, ThemeMode, TrayMenuAction, format_bytes,
 };
 use sweeprs_rules::CatalogRuleEntry;
@@ -751,7 +751,7 @@ impl App for SweeprsApp {
         if self.waker.is_none() {
             let waker = ui.waker();
             self.waker = Some(waker.clone());
-            let mut config = GuiConfig::default();
+            let mut config = GuiLaunchConfig::default();
             if self.custom_target_input != "host" {
                 config.target_spec = self.custom_target_input.clone();
             }

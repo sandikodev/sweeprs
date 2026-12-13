@@ -12,7 +12,7 @@ use sweeprs_core::{
     ExecutionPlan, ExecutionReport, QuarantineEntry, RiskTier, ScanRequest,
 };
 use sweeprs_gui_core::{
-    DuplicateReport, DuplicateScanRequest, GuiAppController, GuiBootstrap, GuiConfig,
+    DuplicateReport, DuplicateScanRequest, GuiAppController, GuiBootstrap, GuiLaunchConfig,
     RunningProgram, SystemInspectionSnapshot, TrayMenuModel,
 };
 
@@ -96,7 +96,7 @@ pub struct WorkerHandle {
 impl WorkerHandle {
     /// Spawns the dedicated background engine thread bound to `waker`.
     #[must_use]
-    pub fn spawn(initial_config: GuiConfig, waker: Waker) -> Self {
+    pub fn spawn(initial_config: GuiLaunchConfig, waker: Waker) -> Self {
         let (cmd_tx, cmd_rx) = mpsc::channel::<WorkerCommand>();
         let (evt_tx, evt_rx) = mpsc::channel::<WorkerEvent>();
 
@@ -144,7 +144,7 @@ fn emit_and_wake(tx: &Sender<WorkerEvent>, waker: &Waker, evt: WorkerEvent) {
 }
 
 fn run_worker_loop(
-    mut config: GuiConfig,
+    mut config: GuiLaunchConfig,
     cmd_rx: Receiver<WorkerCommand>,
     evt_tx: Sender<WorkerEvent>,
     waker: Waker,

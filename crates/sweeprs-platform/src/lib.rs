@@ -16,6 +16,7 @@ pub mod duplicates;
 pub mod inspector;
 pub mod linux;
 pub mod macos;
+pub mod runtime;
 pub mod targets;
 #[cfg(unix)]
 pub mod unix_fs;
@@ -83,7 +84,7 @@ impl From<PlatformError> for io::Error {
     }
 }
 
-fn to_core_error(err: PlatformError) -> CoreError {
+pub(crate) fn to_core_error(err: PlatformError) -> CoreError {
     match err {
         PlatformError::Io(inner) => CoreError::Io(inner),
         PlatformError::BoundaryViolation(msg) => CoreError::PolicyViolation(msg),
@@ -1394,12 +1395,11 @@ fn check_analyze_boundary(
         )));
     }
 
-    if policy.enforce_confined_roots
-        && !profile.confined_roots.is_empty()
-        && !is_within_or_equal_any_root(path, &profile.confined_roots)
+    if !profile.denied_prefixes.is_empty()
+        && is_within_or_equal_any_root(path, &profile.denied_prefixes)
     {
         return Err(PlatformError::BoundaryViolation(format!(
-            "refusing path outside confined_roots: {}",
+            "refusing denied_prefixes path: {}",
             path.display()
         )));
     }

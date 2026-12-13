@@ -13,14 +13,14 @@ use sweeprs_core::{
 
 use crate::default_system_policy_paths_with_env;
 
-fn get_env<'a>(env: &'a HashMap<String, String>, key: &str) -> Option<&'a str> {
+pub(crate) fn get_env<'a>(env: &'a HashMap<String, String>, key: &str) -> Option<&'a str> {
     env.get(key)
         .map(String::as_str)
         .map(str::trim)
         .filter(|v| !v.is_empty())
 }
 
-fn get_env_ci<'a>(env: &'a HashMap<String, String>, key: &str) -> Option<&'a str> {
+pub(crate) fn get_env_ci<'a>(env: &'a HashMap<String, String>, key: &str) -> Option<&'a str> {
     env.iter()
         .find(|(k, _)| k.eq_ignore_ascii_case(key))
         .map(|(_, v)| v.as_str().trim())
@@ -262,6 +262,20 @@ pub fn load_effective_config_with_env(
     explicit_config_file: Option<&Path>,
 ) -> Result<(PathBuf, SweeprsConfig)> {
     if let Some(path) = explicit_config_file {
+        let is_legacy_policy_name = path.file_name().and_then(|n| n.to_str()).is_some_and(|n| {
+            !n.eq_ignore_ascii_case("config.toml") && !n.eq_ignore_ascii_case("config.json")
+        });
+        if is_legacy_policy_name {
+            if let Ok(policy) = load_policy_override_file(path) {
+                if policy != PolicyOverride::default() {
+                    let cfg = SweeprsConfig {
+                        policy,
+                        ..SweeprsConfig::default()
+                    };
+                    return Ok((path.to_path_buf(), cfg));
+                }
+            }
+        }
         let cfg = load_config_file(path)?;
         return Ok((path.to_path_buf(), cfg));
     }

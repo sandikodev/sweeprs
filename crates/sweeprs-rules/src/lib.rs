@@ -10,7 +10,7 @@ pub use catalog::{
     CatalogSection, RuleCatalog,
 };
 pub use loader::{
-    default_system_policy_paths, embedded_default_packs, load_policy_override_file, PackMetadata,
-    RulePack, RulesError, TomlRuleProvider, EMBEDDED_RULE_PACK_SOURCES,
+    embedded_default_packs, PackMetadata, RulePack, RulesError, TomlRuleProvider,
+    EMBEDDED_RULE_PACK_SOURCES,
 };
 pub use validator::{RuleValidator, ValidationIssue, ValidationSeverity};

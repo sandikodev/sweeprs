@@ -6,15 +6,15 @@ use std::sync::Arc;
 
 use serde::Serialize;
 use serde_json::{json, Value};
+#[cfg(test)]
+use sweeprs_core::SafetyPolicy;
 use sweeprs_core::{
     compute_plan_digest, AnalyzeReport, AnalyzeRequest, ApplyRequest, BoundaryPosture,
     CleanerEngine, CleanupCandidate, CoreError, DefaultCleanerEngine, EngineEvent, EventSink,
-    ExecutionPlan, PlatformAdapter, PolicyOverride, PrivilegeLevel, QuarantineEntry,
-    QuarantineManager, RuleDefinition, RuleProvider, SafetyPolicy, ScanRequest, TargetProfile,
+    ExecutionPlan, NoopSink, PlatformAdapter, PolicyOverride, PrivilegeLevel, QuarantineEntry,
+    QuarantineManager, RuleDefinition, RuleProvider, ScanRequest, TargetProfile,
 };
-use sweeprs_platform::{
-    discover_live_targets, HostPlatformAdapter, PlatformDetector, PlatformError, VirtualTarget,
-};
+use sweeprs_platform::{discover_live_targets, HostPlatformAdapter, PlatformError, VirtualTarget};
 use sweeprs_rules::{RulesError, TomlRuleProvider};
 use thiserror::Error;
 
@@ -70,31 +70,7 @@ impl EventSink for StderrEventSink {
 
 /// Resolves the default user-scoped quarantine directory for `profile`.
 pub fn default_quarantine_dir(profile: &TargetProfile) -> PathBuf {
-    if profile.target_id == "windows_native" {
-        if let Ok(local_app_data) = std::env::var("LOCALAPPDATA") {
-            if !local_app_data.trim().is_empty() {
-                return PathBuf::from(local_app_data)
-                    .join("sweeprs")
-                    .join("quarantine");
-            }
-        }
-        return profile.cache_dir.join("sweeprs").join("quarantine");
-    }
-
-    if let Ok(xdg_data_home) = std::env::var("XDG_DATA_HOME") {
-        if !xdg_data_home.trim().is_empty() {
-            return PathBuf::from(xdg_data_home)
-                .join("sweeprs")
-                .join("quarantine");
-        }
-    }
-
-    profile
-        .home_dir
-        .join(".local")
-        .join("share")
-        .join("sweeprs")
-        .join("quarantine")
+    sweeprs_platform::runtime::default_quarantine_dir(profile)
 }
 
 #[derive(Debug)]
@@ -206,57 +182,24 @@ pub fn build_host_engine_for_target(
     allow_host_bridge: bool,
     target_spec: &str,
 ) -> Result<DefaultCleanerEngine<HostPlatformAdapter, TomlRuleProvider>, McpError> {
-    let base_adapter = HostPlatformAdapter::for_target_spec(target_spec)?;
-
-    // Discover operator policy overrides from the host profile (or explicit --policy-file),
-    // never from an untrusted scoped directory target.
-    let host_profile = PlatformDetector::new().detect_profile()?;
-    let policy_override = discover_policy_override(&host_profile, policy_file)?;
-
-    let effective_bridge = allow_host_bridge
-        || policy_override
-            .as_ref()
-            .and_then(|ov| ov.allow_host_bridge)
-            .unwrap_or(false);
-
-    let platform = base_adapter.with_wsl_host_bridge(effective_bridge);
-    let profile = platform.detect_profile()?;
-
-    let mut policy = SafetyPolicy::default_for(&profile);
-    if let Some(ov) = &policy_override {
-        policy = policy.with_override(ov);
-    }
-    if effective_bridge {
-        policy.allow_host_bridge = true;
-    }
-
     let rules = match rules_dir {
         Some(dir) => TomlRuleProvider::from_dir(dir)?,
         None => TomlRuleProvider::with_embedded_defaults()?,
     };
-
-    let qdir = quarantine_dir
-        .map(PathBuf::from)
-        .or_else(|| {
-            policy_override
-                .as_ref()
-                .and_then(|ov| ov.quarantine_dir.clone())
-        })
-        .unwrap_or_else(|| default_quarantine_dir(&profile));
-    let quarantine = match policy_override
-        .as_ref()
-        .and_then(|ov| ov.quarantine_max_total_bytes)
-    {
-        Some(max_bytes) => QuarantineManager::new_with_budget(qdir, max_bytes)?,
-        None => QuarantineManager::new(qdir)?,
-    };
-
-    let engine = if policy_override.is_some() || effective_bridge {
-        DefaultCleanerEngine::with_policy(platform, rules, quarantine, policy)
-    } else {
-        DefaultCleanerEngine::new(platform, rules, quarantine)
-    };
-    Ok(engine)
+    sweeprs_platform::runtime::build_host_engine_for_target(
+        rules,
+        quarantine_dir,
+        policy_file,
+        allow_host_bridge,
+        target_spec,
+    )
+    .map_err(|err| match err {
+        CoreError::UnsafePath { reason, .. } => {
+            McpError::Platform(PlatformError::InvalidPath(reason))
+        }
+        CoreError::Platform(msg) => McpError::Platform(PlatformError::Unsupported(msg)),
+        other => McpError::Core(other),
+    })
 }
 
 #[derive(Debug, Clone)]
@@ -311,14 +254,24 @@ impl McpServer<HostPlatformAdapter, TomlRuleProvider> {
         allow_host_bridge: bool,
         target_spec: &str,
     ) -> Result<Self, McpError> {
-        let engine = build_host_engine_for_target(
-            rules_dir,
+        let rules = match rules_dir {
+            Some(dir) => TomlRuleProvider::from_dir(dir)?,
+            None => TomlRuleProvider::with_embedded_defaults()?,
+        };
+        let runtime = sweeprs_platform::runtime::build_host_runtime_for_target(
+            rules,
             quarantine_dir,
             policy_file,
             allow_host_bridge,
             target_spec,
+            None,
         )?;
-        let mut server = Self::new(engine);
+        let sink: Arc<dyn EventSink> = if runtime.config.mcp.log_events_to_stderr {
+            Arc::new(StderrEventSink)
+        } else {
+            Arc::new(NoopSink)
+        };
+        let mut server = Self::with_sink(runtime.engine, sink);
         server.host_config = Some(HostServerConfig {
             rules_dir: rules_dir.map(Path::to_path_buf),
             quarantine_dir: quarantine_dir.map(Path::to_path_buf),

@@ -24,10 +24,11 @@ pub use engine::{
 pub use error::{CoreError, Result};
 pub use events::{EngineEvent, EventSink, NoopSink, VecSink};
 pub use model::{
-    AnalyzeReport, AnalyzeRequest, ApplyRequest, BoundaryPosture, CleanupCandidate, CleanupFilter,
-    DiskUsageNode, ExecutionMode, ExecutionOutcome, ExecutionPlan, ExecutionReport, OutcomeStatus,
-    PrivilegeLevel, QuarantineEntry, RiskTier, RuleDefinition, ScanRequest, SkippedRule,
-    TargetKind, TargetProfile, CURRENT_SCHEMA_VERSION,
+    format_bytes, format_bytes_with_precision, AnalyzeReport, AnalyzeRequest, ApplyRequest,
+    BoundaryPosture, CleanupCandidate, CleanupFilter, DiskUsageNode, ExecutionMode,
+    ExecutionOutcome, ExecutionPlan, ExecutionReport, OutcomeStatus, PrivilegeLevel,
+    QuarantineEntry, RiskTier, RuleDefinition, ScanRequest, SkippedRule, TargetKind, TargetProfile,
+    CURRENT_SCHEMA_VERSION,
 };
 pub use policy::{check_symlink_safety, is_protected_path, PolicyOverride, SafetyPolicy};
 pub use quarantine::QuarantineManager;

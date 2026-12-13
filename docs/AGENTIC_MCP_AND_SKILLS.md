@@ -23,7 +23,7 @@ Add `sweeprs` to your MCP client configuration (`mcpServers`):
 
 Optionally pass `--policy-file /path/to/policy.toml` in `args` to cap risk tiers, byte budgets, or protected paths for autonomous runs.
 
-> **Implementation Alignment:** `crates/sweeprs-core`, `crates/sweeprs-platform`, `crates/sweeprs-rules`, `crates/sweeprs-mcp`, `crates/sweeprs-cli`, `crates/sweeprs-tui`, and [`schemas/rule.schema.json`](../schemas/rule.schema.json) implement `TargetProfile`, `BoundaryPosture`, `CleanupFilter`, `MaintenanceAdvisory`, `PolicyOverride` (`policy.toml` / `policy.json`), `AnalyzeReport` (`disk_analyze`), `schema_version = 1`, and `QuarantineManager::prune_expired` (`quarantine prune` / `quarantine_prune`).
+> **Implementation Alignment:** `crates/sweeprs-core`, `crates/sweeprs-platform`, `crates/sweeprs-rules`, `crates/sweeprs-mcp`, `crates/sweeprs-cli`, `crates/sweeprs-tui`, `crates/sweeprs-gui-core`, `apps/sweeprs-gui`, and [`schemas/rule.schema.json`](../schemas/rule.schema.json) implement `SweeprsConfig` (`config.toml`), `TargetProfile`, `BoundaryPosture`, `CleanupFilter`, `MaintenanceAdvisory`, `PolicyOverride` (`[policy]` or legacy `policy.toml` / `policy.json`), `AnalyzeReport` (`disk_analyze`), `schema_version = 1`, and `QuarantineManager::prune_expired` (`quarantine prune` / `quarantine_prune`).
 
 ---
 
@@ -66,14 +66,14 @@ Clients send `initialize`, then `notifications/initialized`. The `initialize` re
 }
 ```
 
-### 1.4 Policy Discovery (`policy.toml`), `--policy-file`, and `--allow-host-bridge`
+### 1.4 Universal Configuration (`config.toml`), `--config` / `--policy-file`, and `--allow-host-bridge`
 
-Before serving JSON-RPC, `sweeprs mcp serve` resolves `SafetyPolicy` and `QuarantineManager` defaults in order:
+Before serving JSON-RPC, `sweeprs mcp serve` resolves `SweeprsConfig`, `SafetyPolicy`, and `QuarantineManager` defaults via `sweeprs_platform::runtime::build_host_runtime_for_target`:
 
 1. **Base Profile Defaults:** `SafetyPolicy::default_for(&profile)` from `PlatformDetector::new().detect_profile()`.
-2. **Policy Override Discovery (`PolicyOverride`):**
-   - If global `--policy-file <PATH>` is passed (`sweeprs --policy-file /etc/sweeprs/policy.toml mcp serve`), that TOML or JSON file is loaded strictly (`schema_version` must equal `1`).
-   - Otherwise `discover_policy_override` checks platform paths in priority order (preferring `policy.toml`, then `policy.json` in each directory):
+2. **Universal Config & Policy Discovery (`SweeprsConfig` / `PolicyOverride`):**
+   - If `--config <PATH>` (or legacy `--policy-file <PATH>`) is passed, that TOML or JSON file is loaded strictly (`schema_version` must equal `1`).
+   - Otherwise `sweeprs-platform` checks OS-native paths in priority order for `config.toml` / `config.json`, then falls back to legacy `policy.toml` / `policy.json`:
      - **Linux / WSL:** `$XDG_CONFIG_HOME/sweeprs/`, `~/.config/sweeprs/`, `/etc/sweeprs/`
      - **macOS:** `$XDG_CONFIG_HOME/sweeprs/`, `~/Library/Application Support/sweeprs/`, `~/.config/sweeprs/`, `/Library/Application Support/sweeprs/`, `/etc/sweeprs/`
      - **Android / Termux:** `$XDG_CONFIG_HOME/sweeprs/`, `~/.config/sweeprs/`, `$PREFIX/etc/sweeprs/`

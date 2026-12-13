@@ -1,12 +1,12 @@
 # Architecture
 
-`sweeprs` is structured around a **hexagonal (ports-and-adapters) architecture** with **sync-first execution**. Every user-facing or agent-facing surface—CLI, MCP server, TUI, or a future GUI—drives the exact same policy-gated domain core in `crates/sweeprs-core`.
+`sweeprs` is structured around a **hexagonal (ports-and-adapters) architecture** with **sync-first execution**. Every user-facing or agent-facing surface—CLI, MCP server, TUI, and Native Desktop GUI (`apps/sweeprs-gui` via `sweeprs-gui-core`)—drives the exact same policy-gated domain core in `crates/sweeprs-core` and shares one universal configuration (`SweeprsConfig` / `config.toml`).
 
 ---
 
 ## 1. Dependency Direction & Workspace Boundaries
 
-`crates/sweeprs-core` sits at the center of the workspace, declares `#![forbid(unsafe_code)]`, and **must never depend on** `sweeprs-rules`, `sweeprs-platform`, `sweeprs-mcp`, `sweeprs-cli`, or `sweeprs-tui`. It also contains **zero vendor, OS, distro, or platform tool names**.
+`crates/sweeprs-core` sits at the center of the workspace, declares `#![forbid(unsafe_code)]`, and **must never depend on** `sweeprs-rules`, `sweeprs-platform`, `sweeprs-mcp`, `sweeprs-cli`, `sweeprs-tui`, or `sweeprs-gui-core`. It also contains **zero vendor, OS, distro, or platform tool names**.
 
 ```text
 +-------------------------------------------------------------------------+
@@ -53,7 +53,7 @@ flowchart LR
 ### Dependency & Crate Rules
 - **Sync-first & lean:** No `tokio` or async runtime across the workspace, enforced by [deny.toml](deny.toml) and CI (`supply-chain` + `vendor-free-core-check`). Filesystem inspection, hashing (`sha2`), serialization (`serde`, `serde_json`, `toml`), and error handling (`thiserror`) remain synchronous and predictable.
 - **CLI-only argument parsing:** `clap` is confined strictly to `crates/sweeprs-cli`.
-- **Single source of domain truth:** All cross-crate DTOs (`schema_version = CURRENT_SCHEMA_VERSION = 1` on `ExecutionPlan`, `ExecutionReport`, `QuarantineEntry`), error types (`CoreError`, `Result<T>`), policies, and trait ports live in `sweeprs-core`.
+- **Single source of domain truth:** All cross-crate DTOs (`schema_version = CURRENT_SCHEMA_VERSION = 1` on `SweeprsConfig`, `ExecutionPlan`, `ExecutionReport`, `QuarantineEntry`), error types (`CoreError`, `Result<T>`), policies, `format_bytes`, and trait ports live in `sweeprs-core`. OS config discovery (`config.toml` + legacy `policy.toml` fallback) and shared runtime/engine wiring live in `sweeprs-platform`.
 - **Vendor-free core invariant:** Enforced in CI by `vendor-free-core-check` in [.github/workflows/ci.yml](.github/workflows/ci.yml).
 - **Architecture Decision Records:** Design rationale is captured in [0001-vendor-free-core-and-sync-first-sdk.md](docs/adr/0001-vendor-free-core-and-sync-first-sdk.md), [0002-two-phase-digest-and-quarantine-by-default.md](docs/adr/0002-two-phase-digest-and-quarantine-by-default.md), and [0003-symmetric-filtering-and-kernel-nofollow.md](docs/adr/0003-symmetric-filtering-and-kernel-nofollow.md).
 

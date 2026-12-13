@@ -15,7 +15,7 @@ use std::fmt;
 use serde::{Deserialize, Serialize};
 
 pub use controller::{
-    group_catalog_for_tab, GuiAppController, GuiBootstrap, GuiConfig, GuiError, Result,
+    group_catalog_for_tab, GuiAppController, GuiBootstrap, GuiError, GuiLaunchConfig, Result,
 };
 pub use duplicates::{DuplicateFileEntry, DuplicateGroup, DuplicateReport, DuplicateScanRequest};
 pub use inspector::{

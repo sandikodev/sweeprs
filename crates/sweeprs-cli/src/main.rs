@@ -10,15 +10,15 @@ use std::process::ExitCode;
 
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use sweeprs_core::{
-    AnalyzeRequest, CleanerEngine, EngineEvent, EventSink, ExecutionMode, ExecutionPlan,
-    QuarantineManager, RiskTier, SafetyPolicy, ScanRequest, TargetKind,
+    AnalyzeRequest, CleanerEngine, CliOutputFormat, EngineEvent, EventSink, ExecutionMode,
+    ExecutionPlan, QuarantineManager, RiskTier, SafetyPolicy, ScanRequest, TargetKind,
 };
-use sweeprs_mcp::{
-    build_host_engine_for_target, default_quarantine_dir, discover_policy_override, McpServer,
-};
+use sweeprs_mcp::McpServer;
 use sweeprs_platform::{
-    discover_live_targets, inspect_startup_and_apps, scan_duplicates, DuplicateScanRequest,
-    HostPlatformAdapter,
+    config::{discover_policy_override, load_effective_config},
+    discover_live_targets, inspect_startup_and_apps,
+    runtime::{build_host_engine_for_target, default_quarantine_dir},
+    scan_duplicates, DuplicateScanRequest, HostPlatformAdapter, PlatformDetector,
 };
 use sweeprs_rules::{
     embedded_default_packs, RulePack, RuleValidator, RulesError, TomlRuleProvider,
@@ -39,9 +39,9 @@ use crate::output::{
     about = "Headless, agent-first, policy-gated cross-platform system cleaner"
 )]
 struct Cli {
-    /// Output format for command results and streaming EngineEvents.
-    #[arg(long, global = true, value_enum, default_value_t = OutputFormat::Human)]
-    output: OutputFormat,
+    /// Output format for command results and streaming EngineEvents (defaults to `[cli].default_format`).
+    #[arg(long, global = true, value_enum)]
+    output: Option<OutputFormat>,
 
     /// Explicit path to universal config.toml or legacy policy override file (JSON or TOML).
     #[arg(long, alias = "config", global = true, value_name = "PATH")]
@@ -52,8 +52,8 @@ struct Cli {
     allow_host_bridge: bool,
 
     /// Virtual target specification (`host`, `path:<dir>`, `docker:<name>`, `podman:<name>`, `wsl:<distro>`).
-    #[arg(long, global = true, default_value = "host", value_name = "SPEC")]
-    target: String,
+    #[arg(long, global = true, value_name = "SPEC")]
+    target: Option<String>,
 
     #[command(subcommand)]
     command: Commands,
@@ -205,9 +205,9 @@ struct ApplyArgs {
     #[arg(long)]
     digest: String,
 
-    /// Execution mode (defaults to reversible quarantine staging).
-    #[arg(long, value_enum, default_value_t = CliExecutionMode::Quarantine)]
-    mode: CliExecutionMode,
+    /// Execution mode (defaults to `[general].use_quarantine`).
+    #[arg(long, value_enum)]
+    mode: Option<CliExecutionMode>,
 
     /// Optional directory containing custom TOML rule packs.
     #[arg(long)]
@@ -242,10 +242,10 @@ enum QuarantineCommands {
         #[arg(long)]
         quarantine_dir: Option<PathBuf>,
     },
-    /// Permanently purge staged quarantine entries older than --max-age-days.
+    /// Permanently purge staged quarantine entries older than --max-age-days (defaults to `[general].quarantine_prune_days`).
     Prune {
         #[arg(long)]
-        max_age_days: u64,
+        max_age_days: Option<u64>,
         #[arg(long)]
         quarantine_dir: Option<PathBuf>,
     },
@@ -368,14 +368,25 @@ fn main() -> ExitCode {
 }
 
 fn run(cli: Cli) -> CliResult<()> {
-    let sink = CliEventSink::new(cli.output);
     let policy_file = cli.policy_file;
     let allow_host_bridge = cli.allow_host_bridge;
-    let target = cli.target;
+    let host_profile = PlatformDetector::new().detect_profile()?;
+    let cfg = load_effective_config(&host_profile, policy_file.as_deref())
+        .map(|(_, c)| c)
+        .unwrap_or_default();
+
+    let output = cli.output.unwrap_or(match cfg.cli.default_format {
+        CliOutputFormat::Human => OutputFormat::Human,
+        CliOutputFormat::Json => OutputFormat::Json,
+        CliOutputFormat::Jsonl => OutputFormat::Jsonl,
+    });
+    let sink = CliEventSink::new(output);
+    let target = cli
+        .target
+        .unwrap_or_else(|| cfg.general.default_target.clone());
 
     match cli.command {
         Commands::Profile => {
-            let host_profile = HostPlatformAdapter::new().detect_profile()?;
             let policy_ov = discover_policy_override(&host_profile, policy_file.as_deref())?;
             let effective_bridge = allow_host_bridge
                 || policy_ov
@@ -386,23 +397,23 @@ fn run(cli: Cli) -> CliResult<()> {
                 .with_wsl_host_bridge(effective_bridge);
             let profile = platform.detect_profile()?;
             let warnings = platform.warnings_for(&profile);
-            print_profile(&profile, &warnings, cli.output)?;
+            print_profile(&profile, &warnings, output)?;
         }
         Commands::Targets { command } => match command {
             TargetsCommands::List => {
                 let targets = discover_live_targets();
-                print_targets_list(&targets, cli.output)?;
+                print_targets_list(&targets, output)?;
             }
         },
         Commands::Rules { command } => match command {
             RulesCommands::List { rules_dir } => {
                 let provider = load_rule_provider(rules_dir.as_deref())?;
-                print_rules_list(provider.rules(), cli.output)?;
+                print_rules_list(provider.rules(), output)?;
             }
             RulesCommands::Validate { path } => {
                 let packs = load_packs_for_validation(path.as_deref())?;
                 let issues = RuleValidator::validate_packs(&packs);
-                print_validation_issues(&issues, packs.len(), cli.output)?;
+                print_validation_issues(&issues, packs.len(), output)?;
                 if RuleValidator::has_errors(&issues) {
                     return Err("rule validation failed with one or more errors".into());
                 }
@@ -413,8 +424,9 @@ fn run(cli: Cli) -> CliResult<()> {
             }
         },
         Commands::Scan(args) => {
+            let rules = load_rule_provider(args.rules_dir.as_deref())?;
             let engine = build_host_engine_for_target(
-                args.rules_dir.as_deref(),
+                rules,
                 args.quarantine_dir.as_deref(),
                 policy_file.as_deref(),
                 allow_host_bridge,
@@ -425,7 +437,7 @@ fn run(cli: Cli) -> CliResult<()> {
                 rule_ids: args.rule_ids,
                 categories: args.categories.into_iter().map(Into::into).collect(),
                 max_risk_tier: args.max_risk.into(),
-                include_hidden: args.include_hidden,
+                include_hidden: args.include_hidden || cfg.general.include_hidden,
             };
             let plan = engine.scan(&req, &sink)?;
 
@@ -439,31 +451,41 @@ fn run(cli: Cli) -> CliResult<()> {
                 fs::write(&out_path, json)?;
             }
 
-            print_plan(&plan, cli.output)?;
+            print_plan(&plan, output)?;
         }
         Commands::Apply(args) => {
             let raw_plan = fs::read_to_string(&args.plan_file)?;
             let plan: ExecutionPlan = serde_json::from_str(&raw_plan)?;
 
+            let rules = load_rule_provider(args.rules_dir.as_deref())?;
             let engine = build_host_engine_for_target(
-                args.rules_dir.as_deref(),
+                rules,
                 args.quarantine_dir.as_deref(),
                 policy_file.as_deref(),
                 allow_host_bridge,
                 &target,
             )?;
 
+            let mode = args
+                .mode
+                .map(Into::into)
+                .unwrap_or(if cfg.general.use_quarantine {
+                    ExecutionMode::Quarantine
+                } else {
+                    ExecutionMode::PermanentDelete
+                });
             let request = sweeprs_core::ApplyRequest {
                 plan,
                 expected_digest: args.digest,
-                mode: args.mode.into(),
+                mode,
             };
             let report = engine.apply(&request, &sink)?;
-            print_report(&report, cli.output)?;
+            print_report(&report, output)?;
         }
         Commands::Analyze(args) => {
+            let rules = load_rule_provider(None)?;
             let engine = build_host_engine_for_target(
-                None,
+                rules,
                 None,
                 policy_file.as_deref(),
                 allow_host_bridge,
@@ -487,10 +509,10 @@ fn run(cli: Cli) -> CliResult<()> {
                 max_depth: args.max_depth,
                 top_n: args.top,
                 min_bytes: args.min_mb.saturating_mul(1024 * 1024),
-                include_hidden: args.include_hidden,
+                include_hidden: args.include_hidden || cfg.general.include_hidden,
             };
             let report = engine.analyze(&request, &sink)?;
-            print_analyze_report(&report, cli.output)?;
+            print_analyze_report(&report, output)?;
         }
         Commands::Duplicates(args) => {
             let profile = HostPlatformAdapter::for_target_spec(&target)?.detect_profile()?;
@@ -514,11 +536,11 @@ fn run(cli: Cli) -> CliResult<()> {
                 max_depth: args.max_depth,
             };
             let report = scan_duplicates(&req, &profile, &policy, allow_host_bridge)?;
-            print_duplicates_report(&report, cli.output)?;
+            print_duplicates_report(&report, output)?;
         }
         Commands::Startup => {
             let snapshot = inspect_startup_and_apps();
-            print_startup_snapshot(&snapshot, cli.output)?;
+            print_startup_snapshot(&snapshot, output)?;
         }
         Commands::Quarantine { command } => match command {
             QuarantineCommands::List {
@@ -528,7 +550,7 @@ fn run(cli: Cli) -> CliResult<()> {
                 let manager =
                     open_quarantine_manager(&target, quarantine_dir, policy_file.as_deref())?;
                 let entries = manager.list(rule_id.as_deref())?;
-                print_quarantine_list(&entries, cli.output)?;
+                print_quarantine_list(&entries, output)?;
             }
             QuarantineCommands::Restore {
                 entry_id,
@@ -542,7 +564,7 @@ fn run(cli: Cli) -> CliResult<()> {
                     entry_id: entry.entry_id.clone(),
                     restored_path: entry.original_path.clone(),
                 });
-                print_quarantine_restore(&entry, cli.output)?;
+                print_quarantine_restore(&entry, output)?;
             }
             QuarantineCommands::Purge {
                 entry_id,
@@ -555,7 +577,7 @@ fn run(cli: Cli) -> CliResult<()> {
                     entry_id: entry.entry_id.clone(),
                     bytes_purged: entry.bytes,
                 });
-                print_quarantine_purge(&entry, cli.output)?;
+                print_quarantine_purge(&entry, output)?;
             }
             QuarantineCommands::Prune {
                 max_age_days,
@@ -563,6 +585,8 @@ fn run(cli: Cli) -> CliResult<()> {
             } => {
                 let manager =
                     open_quarantine_manager(&target, quarantine_dir, policy_file.as_deref())?;
+                let max_age_days =
+                    max_age_days.unwrap_or(u64::from(cfg.general.quarantine_prune_days));
                 let max_age_secs = max_age_days.saturating_mul(86_400);
                 let pruned = manager.prune_expired(max_age_secs)?;
                 for entry in &pruned {
@@ -571,7 +595,7 @@ fn run(cli: Cli) -> CliResult<()> {
                         bytes_purged: entry.bytes,
                     });
                 }
-                print_quarantine_prune(&pruned, max_age_days, cli.output)?;
+                print_quarantine_prune(&pruned, max_age_days, output)?;
             }
         },
         Commands::Mcp { command } => match command {
@@ -589,72 +613,67 @@ fn run(cli: Cli) -> CliResult<()> {
                 server.serve_stdio()?;
             }
         },
-        Commands::Config { command } => {
-            let profile = sweeprs_platform::PlatformDetector::new().detect_profile()?;
-            match command {
-                ConfigCommands::Path => {
-                    let (path, _) = sweeprs_platform::config::load_effective_config(
-                        &profile,
-                        policy_file.as_deref(),
-                    )?;
-                    match cli.output {
-                        OutputFormat::Json | OutputFormat::Jsonl => {
-                            println!("{}", serde_json::json!({ "config_path": path }));
-                        }
-                        OutputFormat::Human => {
-                            println!("{}", path.display());
-                        }
+        Commands::Config { command } => match command {
+            ConfigCommands::Path => {
+                let (path, _) = load_effective_config(&host_profile, policy_file.as_deref())?;
+                match output {
+                    OutputFormat::Json | OutputFormat::Jsonl => {
+                        println!("{}", serde_json::json!({ "config_path": path }));
                     }
-                }
-                ConfigCommands::Init { force } => {
-                    let target_path = match policy_file.as_deref() {
-                        Some(p) => p.to_path_buf(),
-                        None => sweeprs_platform::config::default_user_config_path(&profile),
-                    };
-                    if target_path.exists() && !force {
-                        return Err(format!(
-                            "config already exists at {} (pass --force to overwrite)",
-                            target_path.display()
-                        )
-                        .into());
-                    }
-                    let cfg = sweeprs_core::SweeprsConfig::default();
-                    sweeprs_platform::config::save_config_file(&target_path, &cfg)?;
-                    match cli.output {
-                        OutputFormat::Json | OutputFormat::Jsonl => {
-                            println!(
-                                "{}",
-                                serde_json::json!({ "initialized": true, "path": target_path })
-                            );
-                        }
-                        OutputFormat::Human => {
-                            println!("Initialized config at {}", target_path.display());
-                        }
-                    }
-                }
-                ConfigCommands::Show => {
-                    let (path, cfg) = sweeprs_platform::config::load_effective_config(
-                        &profile,
-                        policy_file.as_deref(),
-                    )?;
-                    match cli.output {
-                        OutputFormat::Json | OutputFormat::Jsonl => {
-                            println!(
-                                "{}",
-                                serde_json::to_string_pretty(&serde_json::json!({
-                                    "path": path,
-                                    "config": cfg,
-                                }))?
-                            );
-                        }
-                        OutputFormat::Human => {
-                            println!("# Active config: {}", path.display());
-                            println!("{}", sweeprs_platform::config::render_config_toml(&cfg)?);
-                        }
+                    OutputFormat::Human => {
+                        println!("{}", path.display());
                     }
                 }
             }
-        }
+            ConfigCommands::Init { force } => {
+                let target_path = match policy_file.as_deref() {
+                    Some(p) => p.to_path_buf(),
+                    None => sweeprs_platform::config::default_user_config_path(&host_profile),
+                };
+                if target_path.exists() && !force {
+                    return Err(format!(
+                        "config already exists at {} (pass --force to overwrite)",
+                        target_path.display()
+                    )
+                    .into());
+                }
+                let default_cfg = sweeprs_core::SweeprsConfig::default();
+                sweeprs_platform::config::save_config_file(&target_path, &default_cfg)?;
+                match output {
+                    OutputFormat::Json | OutputFormat::Jsonl => {
+                        println!(
+                            "{}",
+                            serde_json::json!({ "initialized": true, "path": target_path })
+                        );
+                    }
+                    OutputFormat::Human => {
+                        println!("Initialized config at {}", target_path.display());
+                    }
+                }
+            }
+            ConfigCommands::Show => {
+                let (path, effective_cfg) =
+                    load_effective_config(&host_profile, policy_file.as_deref())?;
+                match output {
+                    OutputFormat::Json | OutputFormat::Jsonl => {
+                        println!(
+                            "{}",
+                            serde_json::to_string_pretty(&serde_json::json!({
+                                "path": path,
+                                "config": effective_cfg,
+                            }))?
+                        );
+                    }
+                    OutputFormat::Human => {
+                        println!("# Active config: {}", path.display());
+                        println!(
+                            "{}",
+                            sweeprs_platform::config::render_config_toml(&effective_cfg)?
+                        );
+                    }
+                }
+            }
+        },
     }
 
     Ok(())
@@ -789,12 +808,12 @@ mod tests {
             "14",
         ])
         .unwrap();
-        assert_eq!(cli.output, OutputFormat::Json);
+        assert_eq!(cli.output, Some(OutputFormat::Json));
         match cli.command {
             Commands::Quarantine {
                 command: QuarantineCommands::Prune { max_age_days, .. },
             } => {
-                assert_eq!(max_age_days, 14);
+                assert_eq!(max_age_days, Some(14));
             }
             other => panic!("unexpected command: {other:?}"),
         }
@@ -901,7 +920,7 @@ mod tests {
     #[test]
     fn cli_parses_global_target_flag_and_targets_list_subcommand() {
         let default_cli = Cli::try_parse_from(["sweeprs", "targets", "list"]).unwrap();
-        assert_eq!(default_cli.target, "host");
+        assert_eq!(default_cli.target, None);
         assert!(matches!(
             default_cli.command,
             Commands::Targets {
@@ -918,13 +937,13 @@ mod tests {
             "safe",
         ])
         .unwrap();
-        assert_eq!(scoped_cli.target, "path:/tmp/sandbox");
+        assert_eq!(scoped_cli.target.as_deref(), Some("path:/tmp/sandbox"));
         assert!(matches!(scoped_cli.command, Commands::Scan(_)));
 
         let mcp_cli =
             Cli::try_parse_from(["sweeprs", "--target", "wsl:Ubuntu-24.04", "mcp", "serve"])
                 .unwrap();
-        assert_eq!(mcp_cli.target, "wsl:Ubuntu-24.04");
+        assert_eq!(mcp_cli.target.as_deref(), Some("wsl:Ubuntu-24.04"));
         assert!(matches!(
             mcp_cli.command,
             Commands::Mcp {

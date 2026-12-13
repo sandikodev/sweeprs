@@ -560,17 +560,7 @@ fn classify_linux_desktop(raw: &str) -> DesktopEnvironment {
 /// Formats a byte count into human-readable binary units (`B`, `KiB`, `MiB`, `GiB`, `TiB`).
 #[must_use]
 pub fn format_bytes(bytes: u64) -> String {
-    const UNITS: [&str; 5] = ["B", "KiB", "MiB", "GiB", "TiB"];
-    if bytes < 1024 {
-        return format!("{bytes} B");
-    }
-    let mut value = bytes as f64;
-    let mut unit_idx = 0usize;
-    while value >= 1024.0 && unit_idx + 1 < UNITS.len() {
-        value /= 1024.0;
-        unit_idx += 1;
-    }
-    format!("{value:.1} {}", UNITS[unit_idx])
+    sweeprs_core::format_bytes_with_precision(bytes, 1)
 }
 
 #[cfg(test)]

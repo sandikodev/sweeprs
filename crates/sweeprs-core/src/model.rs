@@ -16,6 +16,29 @@ pub(crate) const fn default_schema_version() -> u32 {
     CURRENT_SCHEMA_VERSION
 }
 
+/// Formats a byte count into human-readable binary units (`B`, `KiB`, `MiB`, `GiB`, `TiB`)
+/// with the requested decimal precision for non-byte units.
+#[must_use]
+pub fn format_bytes_with_precision(bytes: u64, precision: usize) -> String {
+    const UNITS: [&str; 5] = ["B", "KiB", "MiB", "GiB", "TiB"];
+    if bytes < 1024 {
+        return format!("{bytes} B");
+    }
+    let mut value = bytes as f64;
+    let mut unit_idx = 0usize;
+    while value >= 1024.0 && unit_idx + 1 < UNITS.len() {
+        value /= 1024.0;
+        unit_idx += 1;
+    }
+    format!("{value:.precision$} {}", UNITS[unit_idx])
+}
+
+/// Formats a byte count into human-readable binary units with 2 decimal places.
+#[must_use]
+pub fn format_bytes(bytes: u64) -> String {
+    format_bytes_with_precision(bytes, 2)
+}
+
 const fn default_analyze_max_depth() -> usize {
     4
 }

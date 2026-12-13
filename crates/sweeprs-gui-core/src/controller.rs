@@ -6,15 +6,17 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
+#[cfg(test)]
+use sweeprs_core::BoundaryPosture;
 use sweeprs_core::{
-    AnalyzeReport, AnalyzeRequest, ApplyRequest, BoundaryPosture, CleanerEngine, CleanupCandidate,
-    CleanupFilter, CoreError, DefaultCleanerEngine, EngineEvent, EventSink, ExecutionPlan,
-    ExecutionReport, NoopSink, PlatformAdapter, QuarantineEntry, QuarantineManager, RiskTier,
-    RuleDefinition, SafetyPolicy, ScanRequest, TargetKind, TargetProfile,
+    AnalyzeReport, AnalyzeRequest, ApplyRequest, CleanerEngine, CleanupCandidate, CleanupFilter,
+    CoreError, DefaultCleanerEngine, EngineEvent, EventSink, ExecutionPlan, ExecutionReport,
+    NoopSink, PlatformAdapter, QuarantineEntry, QuarantineManager, RiskTier, RuleDefinition,
+    SafetyPolicy, ScanRequest, TargetKind, TargetProfile,
 };
 use sweeprs_platform::{
-    config::discover_policy_override_with_env, discover_targets_with_runner, HostPlatformAdapter,
-    OsTargetCommandRunner, PlatformDetector, PlatformError, TargetCommandRunner, VirtualTarget,
+    discover_targets_with_runner, runtime::build_host_runtime_for_target, HostPlatformAdapter,
+    OsTargetCommandRunner, PlatformError, TargetCommandRunner, VirtualTarget,
 };
 use sweeprs_rules::{
     build_catalog, CatalogMode, CatalogSection, RuleCatalog, RulesError, TomlRuleProvider,
@@ -55,7 +57,7 @@ pub type Result<T> = std::result::Result<T, GuiError>;
 
 /// Configuration used to initialize [`GuiAppController`].
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct GuiConfig {
+pub struct GuiLaunchConfig {
     pub target_spec: String,
     pub rules_dir: Option<PathBuf>,
     pub quarantine_dir: Option<PathBuf>,
@@ -63,7 +65,7 @@ pub struct GuiConfig {
     pub allow_host_bridge: bool,
 }
 
-impl Default for GuiConfig {
+impl Default for GuiLaunchConfig {
     fn default() -> Self {
         Self {
             target_spec: "host".to_string(),
@@ -142,7 +144,7 @@ pub fn group_catalog_for_tab(catalog: &RuleCatalog, tab: GuiTab) -> RuleCatalog 
 /// Stateful desktop GUI controller orchestrating [`DefaultCleanerEngine`],
 /// [`QuarantineManager`], target switching, and tray menu modeling.
 pub struct GuiAppController {
-    config: GuiConfig,
+    config: GuiLaunchConfig,
     engine: DefaultCleanerEngine<HostPlatformAdapter, TomlRuleProvider>,
     sink: Arc<dyn EventSink>,
     env_overrides: Option<HashMap<String, String>>,
@@ -160,7 +162,7 @@ impl GuiAppController {
     /// Returns [`GuiError`] if host detection, rule loading, policy discovery, or
     /// quarantine initialization fails.
     pub fn new() -> Result<Self> {
-        Self::with_config(GuiConfig::default(), Arc::new(NoopSink))
+        Self::with_config(GuiLaunchConfig::default(), Arc::new(NoopSink))
     }
 
     /// Creates a [`GuiAppController`] from `config` and an [`EventSink`] for streaming
@@ -170,7 +172,7 @@ impl GuiAppController {
     ///
     /// Returns [`GuiError`] if the target specification, rules, policy, or quarantine
     /// directory fails validation.
-    pub fn with_config(config: GuiConfig, sink: Arc<dyn EventSink>) -> Result<Self> {
+    pub fn with_config(config: GuiLaunchConfig, sink: Arc<dyn EventSink>) -> Result<Self> {
         Self::build_with_env_and_runner(
             config,
             sink,
@@ -187,7 +189,7 @@ impl GuiAppController {
     ///
     /// Returns [`GuiError`] if target setup, rule loading, or quarantine setup fails.
     pub fn with_env_and_runner(
-        config: GuiConfig,
+        config: GuiLaunchConfig,
         sink: Arc<dyn EventSink>,
         env: HashMap<String, String>,
         command_runner: Arc<dyn TargetCommandRunner>,
@@ -197,7 +199,7 @@ impl GuiAppController {
     }
 
     fn build_with_env_and_runner(
-        config: GuiConfig,
+        config: GuiLaunchConfig,
         sink: Arc<dyn EventSink>,
         env_overrides: Option<HashMap<String, String>>,
         command_runner: Arc<dyn TargetCommandRunner>,
@@ -545,117 +547,29 @@ impl GuiAppController {
 }
 
 fn build_engine(
-    config: &GuiConfig,
+    config: &GuiLaunchConfig,
     env_overrides: Option<&HashMap<String, String>>,
 ) -> Result<DefaultCleanerEngine<HostPlatformAdapter, TomlRuleProvider>> {
-    let base_adapter = match env_overrides {
-        Some(env) => {
-            HostPlatformAdapter::for_target_spec_with_env(&config.target_spec, env.clone())?
-        }
-        None => HostPlatformAdapter::for_target_spec(&config.target_spec)?,
-    };
-
-    let env_map = match env_overrides {
-        Some(env) => env.clone(),
-        None => std::env::vars().collect(),
-    };
-    let host_profile = PlatformDetector::with_env(env_map.clone()).detect_profile()?;
-    let policy_override =
-        discover_policy_override_with_env(&host_profile, &env_map, config.policy_file.as_deref())
-            .map_err(|err| GuiError::PolicyFile {
-            path: config.policy_file.clone().unwrap_or_default(),
-            reason: err.to_string(),
-        })?;
-
-    let effective_bridge = config.allow_host_bridge
-        || policy_override
-            .as_ref()
-            .and_then(|ov| ov.allow_host_bridge)
-            .unwrap_or(false);
-
-    let platform = base_adapter.with_wsl_host_bridge(effective_bridge);
-    let profile = platform.detect_profile()?;
-
-    let mut policy = SafetyPolicy::default_for(&profile);
-    if let Some(ov) = &policy_override {
-        policy = policy.with_override(ov);
-    }
-    if effective_bridge {
-        policy.allow_host_bridge = true;
-    }
-
     let rules = match &config.rules_dir {
         Some(dir) => TomlRuleProvider::from_dir(dir)?,
         None => TomlRuleProvider::with_embedded_defaults()?,
     };
-
-    let quarantine_profile = if matches!(
-        profile.boundary,
-        BoundaryPosture::Container | BoundaryPosture::IsolatedGuest
-    ) {
-        &host_profile
-    } else {
-        &profile
-    };
-
-    let qdir = config
-        .quarantine_dir
-        .clone()
-        .or_else(|| {
-            policy_override
-                .as_ref()
-                .and_then(|ov| ov.quarantine_dir.clone())
-        })
-        .unwrap_or_else(|| default_quarantine_dir(quarantine_profile, &env_map));
-
-    let quarantine = match policy_override
-        .as_ref()
-        .and_then(|ov| ov.quarantine_max_total_bytes)
-    {
-        Some(max_bytes) => QuarantineManager::new_with_budget(qdir, max_bytes)?,
-        None => QuarantineManager::new(qdir)?,
-    };
-
-    let engine = if policy_override.is_some() || effective_bridge {
-        DefaultCleanerEngine::with_policy(platform, rules, quarantine, policy)
-    } else {
-        DefaultCleanerEngine::new(platform, rules, quarantine)
-    };
-    Ok(engine)
-}
-
-fn default_quarantine_dir(profile: &TargetProfile, env: &HashMap<String, String>) -> PathBuf {
-    if profile.target_id == "windows_native" {
-        if let Some(local_app_data) = env
-            .get("LOCALAPPDATA")
-            .map(String::as_str)
-            .map(str::trim)
-            .filter(|v| !v.is_empty())
-        {
-            return PathBuf::from(local_app_data)
-                .join("sweeprs")
-                .join("quarantine");
+    let runtime = build_host_runtime_for_target(
+        rules,
+        config.quarantine_dir.as_deref(),
+        config.policy_file.as_deref(),
+        config.allow_host_bridge,
+        &config.target_spec,
+        env_overrides,
+    )
+    .map_err(|err| match err {
+        CoreError::UnsafePath { reason, .. } => {
+            GuiError::Platform(PlatformError::InvalidPath(reason))
         }
-        return profile.cache_dir.join("sweeprs").join("quarantine");
-    }
-
-    if let Some(xdg_data_home) = env
-        .get("XDG_DATA_HOME")
-        .map(String::as_str)
-        .map(str::trim)
-        .filter(|v| !v.is_empty())
-    {
-        return PathBuf::from(xdg_data_home)
-            .join("sweeprs")
-            .join("quarantine");
-    }
-
-    profile
-        .home_dir
-        .join(".local")
-        .join("share")
-        .join("sweeprs")
-        .join("quarantine")
+        CoreError::Platform(msg) => GuiError::Platform(PlatformError::Unsupported(msg)),
+        other => GuiError::Core(other),
+    })?;
+    Ok(runtime.engine)
 }
 
 #[cfg(test)]
@@ -756,7 +670,7 @@ mod tests {
             docker_stdout: Some("dev-box\tubuntu:24.04\tUp 1 hour\n".to_string()),
         });
         let sink = Arc::new(VecSink::new());
-        let config = GuiConfig {
+        let config = GuiLaunchConfig {
             target_spec: "host".to_string(),
             rules_dir: None,
             quarantine_dir: Some(quarantine),
@@ -853,7 +767,7 @@ verification_notes = "synthetic test"
             wsl_stdout: None,
             docker_stdout: None,
         });
-        let config = GuiConfig {
+        let config = GuiLaunchConfig {
             target_spec: format!("path:{}", home.display()),
             rules_dir: Some(rules_dir),
             quarantine_dir: Some(quarantine_dir),
@@ -984,7 +898,7 @@ verification_notes = "synthetic test"
 
         let sink = Arc::new(VecSink::new());
         let mut controller = GuiAppController::with_env_and_runner(
-            GuiConfig {
+            GuiLaunchConfig {
                 target_spec: format!("path:{}", home.display()),
                 rules_dir: Some(rules_dir),
                 quarantine_dir: Some(quarantine_dir),
@@ -1045,7 +959,7 @@ verification_notes = "synthetic test"
         fs::create_dir_all(&home).unwrap();
 
         let controller = GuiAppController::with_env_and_runner(
-            GuiConfig {
+            GuiLaunchConfig {
                 target_spec: "host".to_string(),
                 rules_dir: None,
                 quarantine_dir: Some(quarantine),
@@ -1092,7 +1006,7 @@ verification_notes = "synthetic test"
         fs::write(&dup_b, b"duplicate-content-payload").unwrap();
 
         let controller = GuiAppController::with_env_and_runner(
-            GuiConfig {
+            GuiLaunchConfig {
                 target_spec: format!("path:{}", home.display()),
                 rules_dir: None,
                 quarantine_dir: Some(quarantine),

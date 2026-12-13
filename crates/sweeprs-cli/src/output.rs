@@ -171,20 +171,7 @@ impl EventSink for CliEventSink {
     }
 }
 
-pub fn format_bytes(bytes: u64) -> String {
-    const UNITS: &[&str] = &["B", "KiB", "MiB", "GiB", "TiB"];
-    let mut value = bytes as f64;
-    let mut unit_idx = 0usize;
-    while value >= 1024.0 && unit_idx + 1 < UNITS.len() {
-        value /= 1024.0;
-        unit_idx += 1;
-    }
-    if unit_idx == 0 {
-        format!("{bytes} B")
-    } else {
-        format!("{value:.2} {}", UNITS[unit_idx])
-    }
-}
+pub use sweeprs_core::format_bytes;
 
 pub fn print_profile(
     profile: &TargetProfile,

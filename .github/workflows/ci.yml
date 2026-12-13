@@ -87,6 +87,10 @@ jobs:
           cargo run -q --locked -p sweeprs-cli -- rules catalog --rules-dir rules --format markdown | diff -u CATALOG.md -
           cargo run -q --locked -p sweeprs-cli -- rules catalog --format markdown | diff -u CATALOG.md -
 
+      - name: Check Native Desktop GUI (apps/sweeprs-gui)
+        if: matrix.name == 'linux-gnu'
+        run: cargo check --manifest-path apps/sweeprs-gui/Cargo.toml --locked
+
   rust-cross-os:
     name: Rust (${{ matrix.name }})
     if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'

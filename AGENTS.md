@@ -16,7 +16,11 @@ This document governs how both **human maintainers** and **AI coding agents / LL
    - Wrap and contain those constraints inside dedicated adapter/wrapper crates (`sweeprs-platform` or external adapters). Never leak platform workarounds into core domain contracts.
    - Every necessary workaround must be wrapped cleanly and carry a concise comment explaining **why** it exists and **when** it can be removed.
 3. **Single Source of Truth:**
-   - Never duplicate a policy invariant, path filter, or boundary check across two crates (e.g., evaluating a filter in `scan` while omitting it in `apply`, or repeating path guards in both `core` and `platform`).
+   - Never duplicate a policy invariant, path filter, OS config discovery, `default_quarantine_dir`, `format_bytes`, or engine builder across two crates (e.g., evaluating a filter in `scan` while omitting it in `apply`, or repeating config loaders in `mcp` and `gui-core`).
+   - Universal user/operator settings live in `SweeprsConfig` (`sweeprs-core/src/config.rs`) and are resolved/loaded once in `sweeprs-platform/src/config.rs` (`config.toml` with legacy fallback).
+4. **Strict Inward Dependency & Modularity Discipline:**
+   - Dependencies point strictly inward: `Frontends (CLI / TUI / MCP / GUI) -> Platform / Rules -> Core`. Never import engine builders or helpers from another frontend (e.g., `cli` must not borrow engine wiring from `mcp`).
+   - Keep production modules cohesive and readable (~300–500 production lines per file). Split large files into focused submodules rather than accumulating monoliths.
 
 ---
 

@@ -9,9 +9,10 @@ use std::sync::{Arc, Mutex};
 mod mascot;
 
 use sweeprs_core::{
-    AnalyzeRequest, ApplyRequest, CleanerEngine, CleanupCandidate, CoreError, DefaultCleanerEngine,
-    EngineEvent, EventSink, ExecutionMode, ExecutionOutcome, ExecutionPlan, ExecutionReport,
-    PlatformAdapter, Result, RiskTier, RuleProvider, ScanRequest, SkippedRule, TargetProfile,
+    format_bytes, AnalyzeRequest, ApplyRequest, CleanerEngine, CleanupCandidate, CoreError,
+    DefaultCleanerEngine, EngineEvent, EventSink, ExecutionMode, ExecutionOutcome, ExecutionPlan,
+    ExecutionReport, PlatformAdapter, Result, RiskTier, RuleProvider, ScanRequest, SkippedRule,
+    TargetProfile,
 };
 
 /// High-level lifecycle phase tracked by [`TuiViewModel`].
@@ -50,6 +51,17 @@ impl TuiPanel {
             Self::SkippedRules => Self::Outcomes,
             Self::Outcomes => Self::EventLog,
             Self::EventLog => Self::Candidates,
+        }
+    }
+
+    /// Parses a panel name from `config.toml` (`[tui].default_panel`).
+    #[must_use]
+    pub fn from_name(name: &str) -> Self {
+        match name.trim().to_ascii_lowercase().as_str() {
+            "skipped_rules" | "skipped" => Self::SkippedRules,
+            "outcomes" => Self::Outcomes,
+            "event_log" | "events" => Self::EventLog,
+            _ => Self::Candidates,
         }
     }
 
@@ -142,6 +154,7 @@ pub struct TuiViewModel {
     pub report: Option<ExecutionReport>,
     pub event_log: Vec<String>,
     pub status_message: String,
+    pub show_mascot: bool,
 }
 
 impl Default for TuiViewModel {
@@ -173,6 +186,7 @@ impl TuiViewModel {
             report: None,
             event_log: Vec::new(),
             status_message: "Ready".to_string(),
+            show_mascot: true,
         }
     }
 
@@ -446,7 +460,7 @@ impl TuiViewModel {
 
 fn render_view(view: &TuiViewModel, mode: RenderMode) -> String {
     let mut buf = String::new();
-    if mode == RenderMode::Ansi {
+    if mode == RenderMode::Ansi && view.show_mascot {
         buf.push_str("\x1b[2J\x1b[H");
     }
 
@@ -503,7 +517,7 @@ fn render_header(view: &TuiViewModel, mode: RenderMode, buf: &mut String) {
         ));
     }
 
-    if mode == RenderMode::Ansi {
+    if mode == RenderMode::Ansi && view.show_mascot {
         let rows = mascot::SWEEPY_ANSI_MASCOT.len().max(info_lines.len());
         for idx in 0..rows {
             let art = mascot::SWEEPY_ANSI_MASCOT
@@ -977,21 +991,6 @@ pub enum CommandAction {
     Ignored,
     Redraw,
     Exit,
-}
-
-fn format_bytes(bytes: u64) -> String {
-    const UNITS: &[&str] = &["B", "KiB", "MiB", "GiB", "TiB"];
-    let mut value = bytes as f64;
-    let mut unit_idx = 0usize;
-    while value >= 1024.0 && unit_idx + 1 < UNITS.len() {
-        value /= 1024.0;
-        unit_idx += 1;
-    }
-    if unit_idx == 0 {
-        format!("{bytes} B")
-    } else {
-        format!("{value:.2} {}", UNITS[unit_idx])
-    }
 }
 
 #[cfg(test)]

@@ -1,15 +1,14 @@
 //! Interactive terminal host binary for `sweeprs-tui`.
 
 use std::io::{self, BufRead, IsTerminal, Write};
-use std::path::PathBuf;
 use std::process::ExitCode;
 
-use sweeprs_core::{
-    DefaultCleanerEngine, QuarantineManager, ScanRequest, TargetProfile, TuiRendererMode,
-};
-use sweeprs_platform::{config::load_effective_config, HostPlatformAdapter, PlatformDetector};
+use sweeprs_core::{ScanRequest, TuiRendererMode};
+use sweeprs_platform::runtime::build_host_runtime_for_target;
 use sweeprs_rules::TomlRuleProvider;
-use sweeprs_tui::{AnsiRenderer, CommandAction, PlainTextRenderer, TerminalRenderer, TuiHost};
+use sweeprs_tui::{
+    AnsiRenderer, CommandAction, PlainTextRenderer, TerminalRenderer, TuiHost, TuiPanel,
+};
 
 fn main() -> ExitCode {
     match run() {
@@ -31,38 +30,12 @@ fn select_renderer(args: &[String], is_tty: bool, no_color: bool) -> Box<dyn Ter
     Box::new(PlainTextRenderer::new())
 }
 
-fn default_quarantine_dir(profile: &TargetProfile) -> PathBuf {
-    if profile.target_id == "windows_native" {
-        if let Ok(local_app_data) = std::env::var("LOCALAPPDATA") {
-            if !local_app_data.trim().is_empty() {
-                return PathBuf::from(local_app_data)
-                    .join("sweeprs")
-                    .join("quarantine");
-            }
-        }
-        return profile.cache_dir.join("sweeprs").join("quarantine");
-    }
-
-    if let Ok(xdg_data_home) = std::env::var("XDG_DATA_HOME") {
-        if !xdg_data_home.trim().is_empty() {
-            return PathBuf::from(xdg_data_home)
-                .join("sweeprs")
-                .join("quarantine");
-        }
-    }
-
-    profile
-        .home_dir
-        .join(".local")
-        .join("share")
-        .join("sweeprs")
-        .join("quarantine")
-}
-
 fn run() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let probe = PlatformDetector::new().detect_profile()?;
-    let (_, cfg) = load_effective_config(&probe, None)?;
+    let rules = TomlRuleProvider::with_embedded_defaults()?;
+    let runtime = build_host_runtime_for_target(rules, None, None, false, "host", None)?;
+    let cfg = runtime.config;
+
     let is_tty = io::stdout().is_terminal();
     let no_color = std::env::var_os("NO_COLOR").is_some();
     let renderer: Box<dyn TerminalRenderer> = if args.iter().any(|a| a == "--plain") {
@@ -77,14 +50,17 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         }
     };
 
-    let platform = HostPlatformAdapter::new();
-    let profile = platform.detect_profile()?;
-    let rules = TomlRuleProvider::with_embedded_defaults()?;
-    let quarantine = QuarantineManager::new(default_quarantine_dir(&profile))?;
-    let engine = DefaultCleanerEngine::new(platform, rules, quarantine);
-    let host = TuiHost::new(engine);
+    let host = TuiHost::new(runtime.engine);
+    host.update_view(|view| {
+        view.show_mascot = cfg.tui.show_mascot;
+        view.active_panel = TuiPanel::from_name(&cfg.tui.default_panel);
+    });
 
-    host.scan(&ScanRequest::default())?;
+    let scan_req = ScanRequest {
+        include_hidden: cfg.general.include_hidden,
+        ..ScanRequest::default()
+    };
+    host.scan(&scan_req)?;
     print_frame(&renderer.render(&host.snapshot()))?;
 
     let stdin = io::stdin();
