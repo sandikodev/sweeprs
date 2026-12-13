@@ -51,6 +51,7 @@ Based on visual inspection of CCleaner v7.14 across all workflows, `sweeprs` ado
 
 - **Asset Path:** [docs/assets/sweepy-mascot.png](assets/sweepy-mascot.png) (512×512 RGBA transparent PNG), [apps/sweeprs-gui/assets/sweepy-icon.png](../apps/sweeprs-gui/assets/sweepy-icon.png) (256×256), and [apps/sweeprs-gui/assets/sweepy.ico](../apps/sweeprs-gui/assets/sweepy.ico).
 - **Licensing:** 100% original illustration created for `sweeprs`, distributed cleanly under `MIT OR Apache-2.0` with no third-party character copyright encumbrances.
+- **Ensemble direction:** [docs/MASCOT_AND_COMMUNITY.md](MASCOT_AND_COMMUNITY.md) records the agreed user-context-first philosophy, proposed original Indonesian-fauna companions, IP guardrails, community roles, and the planned colorful-to-subtle visual evolution. Sweepy remains the public protagonist; supporting characters must appear only for the problem they represent and must never add engine semantics.
 
 ---
 

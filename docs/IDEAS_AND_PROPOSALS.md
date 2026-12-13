@@ -40,6 +40,7 @@ What are you proposing?
 | OS/distro/sandbox adapter or FFI guard | `crates/sweeprs-platform/src/` | [01-feature-or-adapter-proposal.yml](../.github/ISSUE_TEMPLATE/01-feature-or-adapter-proposal.yml) | If changing `PlatformAdapter` trait |
 | Cleanup target, exclusion glob, or `advisory_only` rule | `rules/**/*.toml` | [02-rule-pack-submission.yml](../.github/ISSUE_TEMPLATE/02-rule-pack-submission.yml) | No |
 | CLI, MCP tool/prompt, TUI view, or `SKILL.md` | `crates/sweeprs-{cli,mcp,tui}/`, `skills/` | [01-feature-or-adapter-proposal.yml](../.github/ISSUE_TEMPLATE/01-feature-or-adapter-proposal.yml) | If changing wire contracts |
+| Mascot, brand asset, or community persona | `apps/sweeprs-gui/assets/`, `crates/sweeprs-tui/src/mascot.rs`, `docs/assets/`, `docs/MASCOT_AND_COMMUNITY.md` | [01-feature-or-adapter-proposal.yml](../.github/ISSUE_TEMPLATE/01-feature-or-adapter-proposal.yml) | No (never `sweeprs-core`) |
 | Distro packaging, installers, service units *(starter templates)* | `packaging/` | [01-feature-or-adapter-proposal.yml](../.github/ISSUE_TEMPLATE/01-feature-or-adapter-proposal.yml) | No |
 | Bug, false positive, boundary failure, or crash | Any crate or rule pack | [03-bug-report.yml](../.github/ISSUE_TEMPLATE/03-bug-report.yml) | No |
 | Security vulnerability or boundary bypass | Private disclosure | [SECURITY.md](../SECURITY.md) | Post-fix if structural |

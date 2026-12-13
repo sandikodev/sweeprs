@@ -156,6 +156,7 @@ crates/sweeprs-mcp (JSON-RPC 2.0)         ├─► crates/sweeprs-rules    (TOM
 | **Application & Artifact Catalog** | [CATALOG.md](CATALOG.md) | Auto-generated catalog from `rules/` covering all 13 rule packs (57 rules) |
 | **System Architecture** | [ARCHITECTURE.md](ARCHITECTURE.md) | Hexagonal workspace map, `CleanerEngine`, `plan_digest`, `SafetyPolicy`, and `QuarantineManager` |
 | **Native GUI Design Doc** | [docs/DESIGN_CPUI_MIGRATION.md](docs/DESIGN_CPUI_MIGRATION.md) | Migration architecture from Tauri to `cpui`, 57-screen CCleaner v7 UX parity matrix, and safety limits |
+| **Mascots, Community & User Contexts** | [docs/MASCOT_AND_COMMUNITY.md](docs/MASCOT_AND_COMMUNITY.md) | Sweepy and the proposed Indonesian-fauna ensemble, user-first device contexts, IP/originality guardrails, community roles, and the colorful-to-subtle visual evolution |
 | **Desktop GUI Shell** | [apps/sweeprs-gui/README.md](apps/sweeprs-gui/README.md) | Native `cpui` binary + cross-DE tray integration + WSL-to-Windows cross-compilation & NSIS bundling |
 | **Maintainers & Governance** | [MAINTAINERS.md](MAINTAINERS.md) | Attribution (`sandikodev`), community ownership, consensus model, and co-maintainer onboarding |
 | **Engineering Covenant** | [AGENTS.md](AGENTS.md) | Core architectural invariants (`#![forbid(unsafe_code)]`, vendor-free core) and AI guardrails |
