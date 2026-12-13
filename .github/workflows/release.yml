@@ -51,36 +51,42 @@ jobs:
             ext: ""
             apt_pkg: ""
             linker: ""
+            build_gui: true
           - target: x86_64-unknown-linux-musl
             os: ubuntu-latest
             archive: tar.gz
             ext: ""
             apt_pkg: musl-tools
             linker: ""
+            build_gui: false
           - target: aarch64-unknown-linux-musl
             os: ubuntu-latest
             archive: tar.gz
             ext: ""
             apt_pkg: gcc-aarch64-linux-gnu
             linker: aarch64-linux-gnu-gcc
+            build_gui: false
           - target: x86_64-apple-darwin
             os: macos-latest
             archive: tar.gz
             ext: ""
             apt_pkg: ""
             linker: ""
+            build_gui: true
           - target: aarch64-apple-darwin
             os: macos-latest
             archive: tar.gz
             ext: ""
             apt_pkg: ""
             linker: ""
+            build_gui: true
           - target: x86_64-pc-windows-msvc
             os: windows-latest
             archive: zip
             ext: ".exe"
             apt_pkg: ""
             linker: ""
+            build_gui: true
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -120,6 +126,12 @@ jobs:
         run: |
           cargo build --release --locked --target "${{ matrix.target }}" -p sweeprs-cli -p sweeprs-tui
 
+      - name: Build sweeprs-gui (cpui)
+        if: matrix.build_gui
+        shell: bash
+        run: |
+          cargo build --manifest-path apps/sweeprs-gui/Cargo.toml --target-dir target --release --locked --target "${{ matrix.target }}"
+
       - name: Package release archive (Unix/macOS tar.gz)
         if: matrix.archive == 'tar.gz'
         shell: bash
@@ -129,10 +141,21 @@ jobs:
           mkdir -p "${STAGE}"
           cp "target/${{ matrix.target }}/release/sweeprs${{ matrix.ext }}" "${STAGE}/"
           cp "target/${{ matrix.target }}/release/sweeprs-tui${{ matrix.ext }}" "${STAGE}/"
-          cp README.md CATALOG.md "${STAGE}/"
+          cp README.md CATALOG.md LICENSE-MIT LICENSE-APACHE "${STAGE}/"
           chmod +x "${STAGE}/sweeprs${{ matrix.ext }}" "${STAGE}/sweeprs-tui${{ matrix.ext }}"
           tar -C "${STAGE}" -czf "${OUT}" .
           rm -rf "${STAGE}"
+
+          if [[ "${{ matrix.build_gui }}" == "true" ]]; then
+            GUI_STAGE="dist/gui-stage"
+            GUI_OUT="dist/sweeprs-gui-${{ steps.meta.outputs.tag }}-${{ matrix.target }}.tar.gz"
+            mkdir -p "${GUI_STAGE}"
+            cp "target/${{ matrix.target }}/release/sweeprs-gui${{ matrix.ext }}" "${GUI_STAGE}/"
+            cp README.md LICENSE-MIT LICENSE-APACHE "${GUI_STAGE}/"
+            chmod +x "${GUI_STAGE}/sweeprs-gui${{ matrix.ext }}"
+            tar -C "${GUI_STAGE}" -czf "${GUI_OUT}" .
+            rm -rf "${GUI_STAGE}"
+          fi
 
       - name: Package release archive (Windows zip)
         if: matrix.archive == 'zip'
@@ -143,9 +166,19 @@ jobs:
           New-Item -ItemType Directory -Force -Path $stage | Out-Null
           Copy-Item "target/${{ matrix.target }}/release/sweeprs${{ matrix.ext }}" $stage
           Copy-Item "target/${{ matrix.target }}/release/sweeprs-tui${{ matrix.ext }}" $stage
-          Copy-Item "README.md", "CATALOG.md" $stage
+          Copy-Item "README.md", "CATALOG.md", "LICENSE-MIT", "LICENSE-APACHE" $stage
           Compress-Archive -Path "$stage/*" -DestinationPath $out -Force
           Remove-Item -Recurse -Force $stage
+
+          if ("${{ matrix.build_gui }}" -eq "true") {
+            $guiStage = "dist/gui-stage"
+            $guiOut = "dist/sweeprs-gui-${{ steps.meta.outputs.tag }}-${{ matrix.target }}.zip"
+            New-Item -ItemType Directory -Force -Path $guiStage | Out-Null
+            Copy-Item "target/${{ matrix.target }}/release/sweeprs-gui${{ matrix.ext }}" $guiStage
+            Copy-Item "README.md", "LICENSE-MIT", "LICENSE-APACHE" $guiStage
+            Compress-Archive -Path "$guiStage/*" -DestinationPath $guiOut -Force
+            Remove-Item -Recurse -Force $guiStage
+          }
 
       - name: Upload target archive
         uses: actions/upload-artifact@v4
@@ -162,12 +195,25 @@ jobs:
     permissions:
       contents: write
     steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
       - name: Download all target archives
         uses: actions/download-artifact@v4
         with:
           pattern: release-*
           path: dist
           merge-multiple: true
+
+      - name: Package agent skills bundle
+        shell: bash
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+            TAG="${GITHUB_REF_NAME}"
+          else
+            TAG="v0.0.0-${GITHUB_SHA::7}"
+          fi
+          tar -C skills -czf "dist/sweeprs-skills-${TAG}.tar.gz" .
 
       - name: Generate and verify SHA256SUMS.txt
         shell: bash

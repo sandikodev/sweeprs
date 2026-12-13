@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use cpui::{IconName, Style, Tone, Ui};
 use sweeprs_gui_core::{GuiTab, MenuLayout, ThemeMode, format_bytes};
 
-use crate::state::{SettingsSubTab, SweeprsApp};
+use crate::state::{BannerTone, SettingsSubTab, SweeprsApp};
 use crate::worker::WorkerCommand;
 
 pub fn render_quarantine(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
@@ -263,6 +263,38 @@ pub fn render_settings(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
                             app.save_preferences();
                         }
                     });
+
+                    ui.card().w_fill().children(|ui| {
+                        ui.heading("Agentic MCP & Skills Integration");
+                        ui.text("Expose sweeprs to AI harnesses (Claude, Cursor, OpenCode, Zed, Antigravity) using the same policy-gated engine.")
+                            .text_sm()
+                            .muted();
+                        ui.text(r#"MCP stdio config: {"mcpServers":{"sweeprs":{"command":"sweeprs","args":["mcp","serve"]}}}"#)
+                            .mono()
+                            .text_sm();
+                        if ui
+                            .button("Install Agent Skills (~/.agents/skills/sweeprs-*)")
+                            .icon(IconName::Package)
+                            .outline()
+                            .small()
+                            .clicked()
+                        {
+                            match install_embedded_skills() {
+                                Ok(dest) => {
+                                    app.banner = Some((
+                                        BannerTone::Success,
+                                        format!("Installed 3 sweeprs agent skills to {}", dest.display()),
+                                    ));
+                                }
+                                Err(err) => {
+                                    app.banner = Some((
+                                        BannerTone::Error,
+                                        format!("Failed to install skills: {err}"),
+                                    ));
+                                }
+                            }
+                        }
+                    });
                 });
             }
             SettingsSubTab::Menu => {
@@ -450,4 +482,37 @@ pub fn render_settings(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
             }
         });
     });
+}
+
+fn install_embedded_skills() -> std::io::Result<PathBuf> {
+    let home = std::env::var_os("HOME")
+        .or_else(|| std::env::var_os("USERPROFILE"))
+        .map(PathBuf::from)
+        .ok_or_else(|| {
+            std::io::Error::new(
+                std::io::ErrorKind::NotFound,
+                "HOME / USERPROFILE environment variable is not set",
+            )
+        })?;
+    let skills_root = home.join(".agents").join("skills");
+    let embedded = [
+        (
+            "sweeprs-safe-cleanup",
+            include_str!("../../../../skills/sweeprs-safe-cleanup/SKILL.md"),
+        ),
+        (
+            "sweeprs-wsl-audit",
+            include_str!("../../../../skills/sweeprs-wsl-audit/SKILL.md"),
+        ),
+        (
+            "sweeprs-rule-authoring",
+            include_str!("../../../../skills/sweeprs-rule-authoring/SKILL.md"),
+        ),
+    ];
+    for (name, body) in embedded {
+        let dir = skills_root.join(name);
+        std::fs::create_dir_all(&dir)?;
+        std::fs::write(dir.join("SKILL.md"), body)?;
+    }
+    Ok(skills_root)
 }
