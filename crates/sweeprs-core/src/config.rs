@@ -143,7 +143,7 @@ impl Default for McpConfig {
     }
 }
 
-/// Desktop GUI appearance and tray preferences (`[gui]`).
+/// Desktop GUI appearance and background status preferences (`[gui]`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct GuiConfig {
@@ -151,8 +151,8 @@ pub struct GuiConfig {
     pub menu_layout: String,
     pub landing_tab: String,
     pub sidebar_collapsed: bool,
-    pub show_tray_icon: bool,
-    pub minimize_to_tray: bool,
+    pub show_status_indicator: bool,
+    pub minimize_to_background: bool,
     pub skip_browser_prompt: bool,
     pub trusted_cookie_sites: Vec<String>,
     pub schedule_enabled: bool,
@@ -166,8 +166,8 @@ impl Default for GuiConfig {
             menu_layout: "categorized".to_string(),
             landing_tab: "health_check".to_string(),
             sidebar_collapsed: false,
-            show_tray_icon: true,
-            minimize_to_tray: true,
+            show_status_indicator: true,
+            minimize_to_background: true,
             skip_browser_prompt: false,
             trusted_cookie_sites: vec![
                 "github.com".to_string(),

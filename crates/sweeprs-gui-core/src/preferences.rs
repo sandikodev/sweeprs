@@ -127,8 +127,8 @@ impl GuiPreferences {
             menu_layout,
             landing_tab,
             sidebar_collapsed: cfg.gui.sidebar_collapsed,
-            show_tray_icon: cfg.gui.show_tray_icon,
-            minimize_to_tray: cfg.gui.minimize_to_tray,
+            show_tray_icon: cfg.gui.show_status_indicator,
+            minimize_to_tray: cfg.gui.minimize_to_background,
             use_quarantine: cfg.general.use_quarantine,
             compatible_rules_only: cfg.general.compatible_rules_only,
             min_age_hours_temp: cfg.general.min_age_hours_temp,
@@ -164,8 +164,8 @@ impl GuiPreferences {
         .to_string();
         cfg.gui.landing_tab = self.landing_tab.as_str().to_string();
         cfg.gui.sidebar_collapsed = self.sidebar_collapsed;
-        cfg.gui.show_tray_icon = self.show_tray_icon;
-        cfg.gui.minimize_to_tray = self.minimize_to_tray;
+        cfg.gui.show_status_indicator = self.show_tray_icon;
+        cfg.gui.minimize_to_background = self.minimize_to_tray;
         cfg.gui.skip_browser_prompt = self.skip_browser_prompt;
         cfg.gui.trusted_cookie_sites = self.trusted_cookie_sites.clone();
         cfg.gui.schedule_enabled = self.schedule_enabled;
