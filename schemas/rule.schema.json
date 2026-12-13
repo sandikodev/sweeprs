@@ -1,0 +1,348 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://sweeprs.dev/schemas/rule.schema.json",
+  "title": "sweeprs Rule Pack Schema",
+  "description": "JSON Schema (Draft 2020-12) for validating sweeprs TOML rule packs (pack metadata + [[rules]] entries matching sweeprs_core::RuleDefinition).",
+  "type": "object",
+  "required": ["pack", "rules"],
+  "additionalProperties": false,
+  "properties": {
+    "pack": {
+      "$ref": "#/$defs/PackMetadata"
+    },
+    "rules": {
+      "type": "array",
+      "description": "Ordered list of cleanup rule definitions ([[rules]] in TOML).",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/RuleDefinition"
+      }
+    }
+  },
+  "$defs": {
+    "PackMetadata": {
+      "type": "object",
+      "description": "Top-level [pack] metadata table describing the rule pack.",
+      "required": ["id", "title", "description", "version"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique lowercase pack identifier (e.g., 'common-dev-caches', 'linux-debian-ubuntu').",
+          "pattern": "^[a-z0-9]+([._-][a-z0-9]+)*$",
+          "minLength": 2,
+          "maxLength": 64
+        },
+        "title": {
+          "type": "string",
+          "description": "Human-readable title of the rule pack.",
+          "minLength": 3,
+          "maxLength": 120
+        },
+        "description": {
+          "type": "string",
+          "description": "Summary of the scope, target ecosystem, and safety assumptions of this pack.",
+          "minLength": 10,
+          "maxLength": 1000
+        },
+        "version": {
+          "type": "string",
+          "description": "Semantic version of the rule pack (e.g., '0.1.0').",
+          "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?$"
+        },
+        "schema_version": {
+          "type": "integer",
+          "description": "Optional rule pack schema revision (currently 1).",
+          "minimum": 1,
+          "default": 1
+        },
+        "license": {
+          "type": "string",
+          "description": "SPDX license expression for the rule pack.",
+          "default": "MIT OR Apache-2.0",
+          "minLength": 2
+        },
+        "maintainers": {
+          "type": "array",
+          "description": "Default pack maintainers (GitHub handles, team names, or contacts).",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 2
+          }
+        },
+        "homepage": {
+          "type": "string",
+          "format": "uri",
+          "description": "Optional documentation or repository URL for this rule pack."
+        }
+      }
+    },
+    "TagIdentifier": {
+      "type": "string",
+      "description": "Vendor-free identifier token (e.g., 'unix_host', 'sandbox_target', 'debian', 'gnu').",
+      "pattern": "^[a-z0-9]+([._-][a-z0-9]+)*$",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "PlatformKind": {
+      "type": "string",
+      "deprecated": true,
+      "description": "Legacy starter target identifier values accepted under the deprecated 'platforms' alias.",
+      "enum": [
+        "linux",
+        "mac_os",
+        "android",
+        "windows_native",
+        "windows_wsl"
+      ]
+    },
+    "LibcKind": {
+      "type": "string",
+      "deprecated": true,
+      "description": "Legacy starter ABI identifier values accepted under the deprecated 'libc_allowlist' alias.",
+      "enum": [
+        "gnu",
+        "musl",
+        "bionic",
+        "msvc",
+        "system",
+        "unknown"
+      ]
+    },
+    "PrivilegeLevel": {
+      "type": "string",
+      "description": "Maps 1:1 to sweeprs_core::PrivilegeLevel.",
+      "enum": [
+        "user",
+        "elevated",
+        "root",
+        "scoped_sandbox"
+      ]
+    },
+    "RiskTier": {
+      "type": "string",
+      "description": "Maps 1:1 to sweeprs_core::RiskTier (ordered Safe < Moderate < Caution < Destructive).",
+      "enum": [
+        "safe",
+        "moderate",
+        "caution",
+        "destructive"
+      ]
+    },
+    "TargetKind": {
+      "type": "string",
+      "description": "Maps 1:1 to sweeprs_core::TargetKind ('vhd_maintenance' is accepted as a deprecated serde alias for 'maintenance_advisory').",
+      "enum": [
+        "cache",
+        "temp",
+        "log",
+        "build_artifact",
+        "package_cache",
+        "browser_cache",
+        "container_artifact",
+        "maintenance_advisory",
+        "vhd_maintenance",
+        "orphan_data"
+      ]
+    },
+    "RuleDefinition": {
+      "type": "object",
+      "description": "Maps 1:1 to sweeprs_core::RuleDefinition.",
+      "required": [
+        "id",
+        "title",
+        "description",
+        "requires_privilege",
+        "sandbox_compatible",
+        "risk_tier",
+        "target_kind",
+        "paths",
+        "exclude_globs",
+        "reversible",
+        "advisory_only",
+        "maintainers",
+        "verification_notes"
+      ],
+      "anyOf": [
+        { "required": ["target_ids"] },
+        { "required": ["platforms"] }
+      ],
+      "allOf": [
+        { "not": { "required": ["target_ids", "platforms"] } },
+        { "not": { "required": ["family_tags", "distro_families"] } },
+        { "not": { "required": ["abi_allowlist", "libc_allowlist"] } }
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Globally unique rule identifier, typically '<scope>.<tool>.<target>' (e.g., 'common.cargo.registry-cache').",
+          "pattern": "^[a-z0-9]+([._-][a-z0-9]+)*$",
+          "minLength": 3,
+          "maxLength": 96
+        },
+        "title": {
+          "type": "string",
+          "description": "Short human-readable rule title.",
+          "minLength": 3,
+          "maxLength": 120
+        },
+        "description": {
+          "type": "string",
+          "description": "Detailed explanation of what files this rule targets and the impact of removing them.",
+          "minLength": 10,
+          "maxLength": 2000
+        },
+        "target_ids": {
+          "type": "array",
+          "description": "Non-empty list of TargetProfile.target_id values where this rule applies.",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/TagIdentifier"
+          }
+        },
+        "platforms": {
+          "type": "array",
+          "deprecated": true,
+          "description": "Deprecated serde alias for 'target_ids'.",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/PlatformKind"
+          }
+        },
+        "family_tags": {
+          "type": "array",
+          "description": "Optional target family filters (matches TargetProfile.family_tags). Empty array matches all families on compatible targets.",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/TagIdentifier"
+          }
+        },
+        "distro_families": {
+          "type": "array",
+          "deprecated": true,
+          "description": "Deprecated serde alias for 'family_tags'.",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/TagIdentifier"
+          }
+        },
+        "abi_allowlist": {
+          "type": "array",
+          "description": "Allowed TargetProfile.abi identifiers. Empty array allows any ABI.",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/TagIdentifier"
+          }
+        },
+        "libc_allowlist": {
+          "type": "array",
+          "deprecated": true,
+          "description": "Deprecated serde alias for 'abi_allowlist'.",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/LibcKind"
+          }
+        },
+        "requires_privilege": {
+          "$ref": "#/$defs/PrivilegeLevel",
+          "description": "Minimum PrivilegeLevel required to evaluate and clean this rule's paths."
+        },
+        "sandbox_compatible": {
+          "type": "boolean",
+          "description": "True if this rule can execute safely inside isolated boundaries (isolated_guest, scoped_sandbox, container) without boundary crossings."
+        },
+        "risk_tier": {
+          "$ref": "#/$defs/RiskTier",
+          "description": "Safety classification of the cleanup operation."
+        },
+        "target_kind": {
+          "$ref": "#/$defs/TargetKind",
+          "description": "Semantic category of the target artifact."
+        },
+        "paths": {
+          "type": "array",
+          "description": "Scoped path templates or globs (must be non-empty and never target bare root '/' or unanchored wildcards). Supported tokens include $HOME, ${HOME}, $XDG_CACHE_HOME, $PREFIX, ${TERMUX_PREFIX}, %TEMP%, and %LOCALAPPDATA%.",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 2,
+            "not": {
+              "enum": [
+                "/",
+                "/*",
+                "/**",
+                "/**/*",
+                "/usr/*",
+                "/etc/*",
+                "/var/*",
+                "/home/*",
+                "~",
+                "~/*",
+                "$HOME",
+                "$HOME/*",
+                "${HOME}",
+                "${HOME}/*",
+                "${HOME}/**",
+                "${XDG_CACHE_HOME}/*",
+                "${XDG_CACHE_HOME}/**",
+                "$PREFIX",
+                "$PREFIX/*",
+                "${TERMUX_PREFIX}",
+                "${TERMUX_PREFIX}/*",
+                "%TEMP%/*",
+                "%TEMP%/**",
+                "C:\\",
+                "C:\\*",
+                "C:\\Windows\\*"
+              ]
+            }
+          }
+        },
+        "exclude_globs": {
+          "type": "array",
+          "description": "Glob patterns excluded from matching paths (e.g., active lockfiles, credentials, config files).",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "min_age_hours": {
+          "type": ["integer", "null"],
+          "description": "Optional minimum modification age in hours before files become eligible (maps to Option<u64>). Omit or set null when age gating is not required.",
+          "minimum": 0
+        },
+        "reversible": {
+          "type": "boolean",
+          "description": "Whether removed artifacts can be safely staged in quarantine or cleanly regenerated by the owning tool without data loss."
+        },
+        "advisory_only": {
+          "type": "boolean",
+          "description": "When true, the rule is never automatically applied; it surfaces maintenance_advisory or manual operator guidance."
+        },
+        "maintainers": {
+          "type": "array",
+          "description": "Maintainer identifiers responsible for reviewing changes to this rule.",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 2
+          }
+        },
+        "verification_notes": {
+          "type": "string",
+          "description": "Honest status and reproducible notes detailing baseline provenance or verified target execution without unintended side effects.",
+          "minLength": 10,
+          "maxLength": 2000
+        }
+      }
+    }
+  }
+}

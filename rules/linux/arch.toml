@@ -1,0 +1,71 @@
+[pack]
+id = "linux-arch"
+title = "Arch Linux Cleanup Rules"
+description = "Cleanup rules for Arch Linux and ID_LIKE=arch GNU/Linux derivatives covering pacman package caches and yay/paru AUR build caches."
+version = "0.1.0"
+schema_version = 1
+license = "MIT OR Apache-2.0"
+maintainers = ["sweeprs-maintainers"]
+
+[[rules]]
+id = "linux.arch.pacman-cache"
+title = "Pacman Package Cache"
+description = "Downloaded .pkg.tar.zst packages and signatures in /var/cache/pacman/pkg. Older cached versions accumulate across rolling updates; removing them may require re-downloading if downgrading."
+platforms = ["linux"]
+distro_families = ["arch"]
+libc_allowlist = ["gnu"]
+requires_privilege = "root"
+sandbox_compatible = true
+risk_tier = "moderate"
+target_kind = "package_cache"
+paths = ["/var/cache/pacman/pkg"]
+exclude_globs = ["download-*", "*.part", "*.lock", "db.lck"]
+min_age_hours = 168
+reversible = true
+advisory_only = false
+maintainers = ["sweeprs-maintainers"]
+verification_notes = "Starter baseline rule — pending CI container/VM conformance verification on target Arch Linux environment (designed to preserve partial downloads and db.lck while quarantining aged packages)."
+
+[[rules]]
+id = "linux.arch.yay-cache"
+title = "yay AUR Build and Clone Cache"
+description = "Cached AUR PKGBUILD clones and compiled package artifacts stored by yay under XDG_CACHE_HOME. Preserves vcs.json tracking and completion metadata."
+platforms = ["linux"]
+distro_families = ["arch"]
+libc_allowlist = ["gnu"]
+requires_privilege = "user"
+sandbox_compatible = true
+risk_tier = "safe"
+target_kind = "build_artifact"
+paths = [
+  "${XDG_CACHE_HOME}/yay",
+  "${HOME}/.cache/yay",
+]
+exclude_globs = ["vcs.json", "completion.cache", "*.lock", ".git/**"]
+min_age_hours = 168
+reversible = true
+advisory_only = false
+maintainers = ["sweeprs-maintainers"]
+verification_notes = "Starter baseline rule — pending CI container/VM conformance verification on target Arch Linux environment (designed to preserve vcs.json and completion.cache while quarantining stale AUR builds)."
+
+[[rules]]
+id = "linux.arch.paru-cache"
+title = "paru AUR Clone and Build Cache"
+description = "Cached AUR git clones and build directories maintained by paru under XDG_CACHE_HOME. Re-cloned automatically when upgrading AUR packages."
+platforms = ["linux"]
+distro_families = ["arch"]
+libc_allowlist = ["gnu"]
+requires_privilege = "user"
+sandbox_compatible = true
+risk_tier = "safe"
+target_kind = "build_artifact"
+paths = [
+  "${XDG_CACHE_HOME}/paru/clone",
+  "${HOME}/.cache/paru/clone",
+]
+exclude_globs = ["*.lock", ".git/**", "aur-sync/**"]
+min_age_hours = 168
+reversible = true
+advisory_only = false
+maintainers = ["sweeprs-maintainers"]
+verification_notes = "Starter baseline rule — pending CI container/VM conformance verification on target Arch Linux environment (designed to preserve .git and aur-sync metadata while quarantining stale paru clones)."

@@ -1,0 +1,510 @@
+//! Main desktop workspace shell: CCleaner-inspired collapsible sidebar rail,
+//! target/boundary header bar, status banners, progress overlay, and tab routing.
+
+pub mod custom_clean;
+pub mod health_check;
+pub mod management;
+pub mod tools;
+
+use cpui::{Color, IconName, Style, Tone, Ui};
+use sweeprs_core::{ExecutionMode, RiskTier};
+use sweeprs_gui_core::{GuiTab, MenuLayout};
+
+use crate::state::{BannerTone, SweeprsApp};
+
+/// Renders the entire `sweeprs` window layout frame-by-frame.
+pub fn render_main_window(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
+    ui.row().fill().children(|ui| {
+        render_sidebar(app, ui);
+
+        ui.column().fill().children(|ui| {
+            render_topbar(app, ui);
+
+            if let Some((tone, msg)) = app.banner.clone() {
+                ui.row().w_fill().px(20).pt(10).children(|ui| {
+                    let cpui_tone = match tone {
+                        BannerTone::Info => Tone::Accent,
+                        BannerTone::Success => Tone::Success,
+                        BannerTone::Warning => Tone::Warning,
+                        BannerTone::Error => Tone::Danger,
+                    };
+                    let mut dismissed = false;
+                    ui.row().w_fill().gap(8).items_center().children(|ui| {
+                        ui.container(Style::column().w_fill()).children(|ui| {
+                            ui.alert(&msg).tone(cpui_tone);
+                        });
+                        if ui
+                            .button("")
+                            .icon(IconName::Close)
+                            .ghost()
+                            .small()
+                            .clicked()
+                        {
+                            dismissed = true;
+                        }
+                    });
+                    if dismissed {
+                        app.banner = None;
+                    }
+                });
+            }
+
+            if let Some(busy) = app.busy_label.clone() {
+                render_progress_view(app, ui, &busy);
+            } else {
+                ui.container(Style::column().fill().p(20).gap(14))
+                    .children(|ui| match app.active_tab {
+                        GuiTab::HealthCheck => health_check::render(app, ui),
+                        GuiTab::CustomClean => custom_clean::render(app, ui),
+                        GuiTab::DiskAnalyzer => tools::render_disk_analyzer(app, ui),
+                        GuiTab::DuplicateFinder => tools::render_duplicate_finder(app, ui),
+                        GuiTab::StartupAndApps => tools::render_startup_and_apps(app, ui),
+                        GuiTab::Quarantine => management::render_quarantine(app, ui),
+                        GuiTab::VirtualTargets => management::render_virtual_targets(app, ui),
+                        GuiTab::Settings => management::render_settings(app, ui),
+                    });
+            }
+        });
+    });
+
+    render_permanent_delete_dialog(app, ui);
+    render_running_browsers_dialog(app, ui);
+}
+
+fn render_sidebar(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
+    let sidebar_bg = Color::hex(0x232936);
+    let collapsed = app.prefs.sidebar_collapsed;
+    let width = if collapsed { 66.0 } else { 236.0 };
+    let q_count = app.quarantine_entries.len();
+
+    ui.container(
+        Style::column()
+            .w(width)
+            .h_fill()
+            .bg(sidebar_bg)
+            .p(10)
+            .gap(6),
+    )
+    .children(|ui| {
+        // Brand + hamburger toggle matching CCleaner's top rail
+        ui.row()
+            .w_fill()
+            .items_center()
+            .gap(8)
+            .pb(6)
+            .children(|ui| {
+                if !collapsed {
+                    if let Some(mascot) = &app.mascot {
+                        ui.image(mascot).size(28.0, 28.0);
+                    }
+                    ui.column().w_fill().gap(1).children(|ui| {
+                        ui.text("sweeprs")
+                            .font_bold()
+                            .text_color(Color::hex(0xf8fafc));
+                        ui.text("Safe Disk Hygiene")
+                            .text_sm()
+                            .text_color(Color::hex(0x94a3b8));
+                    });
+                }
+                let (_, menu_resp) = ui
+                    .row()
+                    .p(6)
+                    .rounded(6)
+                    .hover(|s| s.bg(Color::hex(0x2f3747)))
+                    .children_with_response(|ui| {
+                        ui.icon(IconName::Menu).text_color(Color::hex(0xe2e8f0));
+                    });
+                if menu_resp.clicked() {
+                    app.prefs.sidebar_collapsed = !app.prefs.sidebar_collapsed;
+                    app.save_preferences();
+                }
+            });
+
+        ui.scroll().fill().children(|ui| {
+            ui.column().w_fill().gap(2).children(|ui| {
+                if app.prefs.menu_layout == MenuLayout::Categorized && !collapsed {
+                    sidebar_section_label(ui, "CLEAN OUT CLUTTER");
+                }
+                sidebar_nav_btn(
+                    app,
+                    ui,
+                    GuiTab::HealthCheck,
+                    IconName::Heart,
+                    "Health Check",
+                    None,
+                    collapsed,
+                );
+                sidebar_nav_btn(
+                    app,
+                    ui,
+                    GuiTab::CustomClean,
+                    IconName::Brush,
+                    "Custom Clean",
+                    None,
+                    collapsed,
+                );
+                sidebar_nav_btn(
+                    app,
+                    ui,
+                    GuiTab::DiskAnalyzer,
+                    IconName::HardDrive,
+                    "Disk Analyzer",
+                    None,
+                    collapsed,
+                );
+                sidebar_nav_btn(
+                    app,
+                    ui,
+                    GuiTab::DuplicateFinder,
+                    IconName::Copy,
+                    "Duplicate Finder",
+                    None,
+                    collapsed,
+                );
+
+                if app.prefs.menu_layout == MenuLayout::Categorized && !collapsed {
+                    sidebar_section_label(ui, "SYSTEM & RECOVERY");
+                }
+                let sys_badge = app
+                    .system_snapshot
+                    .as_ref()
+                    .map(|s| s.startup_entries.len().to_string());
+                sidebar_nav_btn(
+                    app,
+                    ui,
+                    GuiTab::StartupAndApps,
+                    IconName::Zap,
+                    "Startup & Apps",
+                    sys_badge.as_deref(),
+                    collapsed,
+                );
+                let q_badge = (q_count > 0).then(|| q_count.to_string());
+                sidebar_nav_btn(
+                    app,
+                    ui,
+                    GuiTab::Quarantine,
+                    IconName::Undo,
+                    "Quarantine",
+                    q_badge.as_deref(),
+                    collapsed,
+                );
+
+                if app.prefs.menu_layout == MenuLayout::Categorized && !collapsed {
+                    sidebar_section_label(ui, "ENVIRONMENT");
+                }
+                let t_badge = app.bootstrap.as_ref().map(|b| {
+                    b.available_targets
+                        .iter()
+                        .filter(|t| t.available)
+                        .count()
+                        .to_string()
+                });
+                sidebar_nav_btn(
+                    app,
+                    ui,
+                    GuiTab::VirtualTargets,
+                    IconName::Server,
+                    "Virtual Targets",
+                    t_badge.as_deref(),
+                    collapsed,
+                );
+                sidebar_nav_btn(
+                    app,
+                    ui,
+                    GuiTab::Settings,
+                    IconName::Settings,
+                    "Settings",
+                    None,
+                    collapsed,
+                );
+            });
+        });
+
+        if !collapsed && let Some(boot) = &app.bootstrap {
+            let cap = &boot.tray_model.capability;
+            ui.container(
+                Style::column()
+                    .w_fill()
+                    .p(10)
+                    .gap(4)
+                    .rounded(8)
+                    .bg(Color::hex(0x1b202b)),
+            )
+            .children(|ui| {
+                let host_label = match boot.profile.target_id.as_str() {
+                    "windows_native" => "Windows Desktop",
+                    "linux" => "Linux Desktop",
+                    "macos" => "macOS Desktop",
+                    "windows_wsl" => "WSL Linux Guest",
+                    "android" => "Android (Termux)",
+                    other => other,
+                };
+                ui.text(host_label)
+                    .text_sm()
+                    .font_bold()
+                    .text_color(Color::hex(0xe2e8f0))
+                    .truncate();
+                ui.text(if cap.supported {
+                    format!("Tray active • {q_count} in Quarantine")
+                } else {
+                    format!("{q_count} in Quarantine")
+                })
+                .text_sm()
+                .text_color(Color::hex(0x94a3b8))
+                .truncate();
+                ui.text("MIT OR Apache-2.0 • sandikodev")
+                    .text_sm()
+                    .text_color(Color::hex(0x94a3b8));
+            });
+        }
+    });
+}
+
+fn sidebar_section_label(ui: &mut Ui<'_>, text: &str) {
+    ui.row().w_fill().px(8).pt(10).pb(4).children(|ui| {
+        ui.text(text)
+            .text_sm()
+            .font_bold()
+            .text_color(Color::hex(0x94a3b8))
+            .truncate();
+    });
+}
+
+fn sidebar_nav_btn(
+    app: &mut SweeprsApp,
+    ui: &mut Ui<'_>,
+    tab: GuiTab,
+    icon: IconName,
+    label: &str,
+    badge: Option<&str>,
+    collapsed: bool,
+) {
+    let selected = app.active_tab == tab;
+    let (bg, hover_bg, fg, icon_fg, badge_fg) = if selected {
+        (
+            Color::hex(0xf8fafc),
+            Color::hex(0xf8fafc),
+            Color::hex(0x0f172a),
+            Color::hex(0x0f766e),
+            Color::hex(0x475569),
+        )
+    } else {
+        (
+            Color::hex(0x232936),
+            Color::hex(0x2f3747),
+            Color::hex(0xe2e8f0),
+            Color::hex(0x94a3b8),
+            Color::hex(0x94a3b8),
+        )
+    };
+
+    let (_, resp) = ui
+        .row()
+        .w_fill()
+        .px(10)
+        .py(7)
+        .gap(10)
+        .items_center()
+        .rounded(6)
+        .bg(bg)
+        .hover(|s| s.bg(hover_bg))
+        .children_with_response(|ui| {
+            ui.icon(icon).text_color(icon_fg);
+            if !collapsed {
+                ui.text(label).font_bold().text_color(fg).truncate();
+                ui.spacer();
+                if let Some(b) = badge {
+                    ui.text(b).text_sm().text_color(badge_fg);
+                }
+            }
+        });
+
+    if resp.clicked() {
+        app.active_tab = tab;
+        if tab == GuiTab::StartupAndApps && app.system_snapshot.is_none() {
+            app.request_inspect_system();
+        }
+    }
+}
+
+fn render_topbar(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
+    ui.container(
+        Style::column()
+            .w_fill()
+            .px(20)
+            .py(12)
+            .gap(8)
+            .bg(Color::hex(0x000000).alpha(0.02)),
+    )
+    .children(|ui| {
+        ui.row().w_fill().items_center().gap(10).children(|ui| {
+            ui.heading(app.active_tab.title());
+            ui.spacer();
+
+            if let Some(boot) = &app.bootstrap {
+                let targets: Vec<(String, String)> = boot
+                    .available_targets
+                    .iter()
+                    .filter(|t| t.available)
+                    .map(|t| (t.id.clone(), t.label.clone()))
+                    .collect();
+                let mut current = boot.target_spec.clone();
+                if !targets.is_empty() && targets.iter().any(|(id, _)| id == &current) {
+                    if ui.select(&mut current, &targets).w(220.0).changed() {
+                        app.request_target_switch(&current);
+                    }
+                } else {
+                    ui.badge(&boot.target_spec).tone(Tone::Accent);
+                }
+            }
+
+            if ui
+                .button("Target Spec...")
+                .icon(IconName::Server)
+                .outline()
+                .small()
+                .clicked()
+            {
+                app.show_custom_target_bar = !app.show_custom_target_bar;
+            }
+        });
+
+        if app.show_custom_target_bar {
+            ui.row().w_fill().gap(8).items_center().children(|ui| {
+                ui.text_input(&mut app.custom_target_input)
+                    .placeholder("host | wsl:Ubuntu | docker:<name> | path:<dir>")
+                    .w_fill();
+                if ui.button("Switch").primary().small().clicked() {
+                    let spec = app.custom_target_input.trim().to_string();
+                    if !spec.is_empty() {
+                        app.show_custom_target_bar = false;
+                        app.request_target_switch(&spec);
+                    }
+                }
+                if ui.button("Cancel").ghost().small().clicked() {
+                    app.show_custom_target_bar = false;
+                }
+            });
+        }
+    });
+}
+
+fn render_progress_view(app: &mut SweeprsApp, ui: &mut Ui<'_>, busy_label: &str) {
+    ui.container(Style::column().fill().p(32).gap(16).items_center())
+        .children(|ui| {
+            ui.spacer();
+            ui.spinner();
+            ui.title(format!(
+                "{}%",
+                (app.progress_fraction * 100.0).round() as u32
+            ));
+            ui.heading(busy_label);
+            ui.text(&app.latest_event_text).muted().truncate();
+            ui.container(Style::column().w(420.0)).children(|ui| {
+                ui.progress(app.progress_fraction).w_fill();
+            });
+            if ui.button("Stop scan").outline().clicked() {
+                app.scan_cancel_requested = true;
+                app.busy_label = None;
+                app.banner = Some((
+                    crate::state::BannerTone::Warning,
+                    "Scan cancelled; in-flight results will be discarded.".to_string(),
+                ));
+            }
+            ui.spacer();
+        });
+}
+
+fn render_permanent_delete_dialog(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
+    let Some(plan) = app.custom_plan.clone() else {
+        return;
+    };
+    let expected = plan.plan_digest.clone();
+    let matches_digest = app.perm_delete_digest_input.trim() == expected;
+    let can_confirm = matches_digest && app.perm_delete_ack;
+
+    ui.dialog("perm_delete")
+        .title("Confirm Permanent Deletion")
+        .children(|ui| {
+            ui.alert(
+                "Permanent delete bypasses reversible Quarantine staging and cannot be undone.",
+            )
+            .danger();
+            ui.text(format!("Required plan digest: {expected}"))
+                .mono()
+                .text_sm();
+            ui.field("Paste exact plan_digest to authorize")
+                .children(|ui| {
+                    ui.text_input(&mut app.perm_delete_digest_input)
+                        .placeholder("sha256:...")
+                        .w_fill();
+                });
+            ui.checkbox(
+                &mut app.perm_delete_ack,
+                "I understand these files will be permanently erased.",
+            );
+            ui.row().w_fill().gap(8).justify_end().children(|ui| {
+                if ui.button("Cancel").outline().clicked() {
+                    ui.close_dialog("perm_delete");
+                }
+                if ui
+                    .button("Delete Permanently")
+                    .danger()
+                    .disabled(!can_confirm)
+                    .clicked()
+                {
+                    ui.close_dialog("perm_delete");
+                    app.perm_delete_digest_input.clear();
+                    app.perm_delete_ack = false;
+                    app.execute_custom_plan(ExecutionMode::PermanentDelete);
+                }
+            });
+        });
+}
+
+fn render_running_browsers_dialog(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
+    if app.running_browsers.is_empty() {
+        return;
+    }
+    let browsers = app.running_browsers.clone();
+    ui.dialog("running_browsers")
+        .title("Running browsers detected")
+        .children(|ui| {
+            ui.text(
+                "Browser lock files may cause incomplete cache cleanup while these apps stay open:",
+            );
+            for b in &browsers {
+                ui.row().gap(8).items_center().children(|ui| {
+                    ui.icon(IconName::Globe);
+                    ui.text(format!("{} ({} process)", b.display_name, b.process_count))
+                        .font_bold();
+                });
+            }
+            ui.checkbox(
+                &mut app.prefs.skip_browser_prompt,
+                "Don't remind me about running browsers",
+            );
+            ui.row().w_fill().gap(8).justify_end().children(|ui| {
+                if ui
+                    .button("Continue Anyway (Safe Skip Locked)")
+                    .primary()
+                    .clicked()
+                {
+                    app.save_preferences();
+                    app.running_browsers.clear();
+                    ui.close_dialog("running_browsers");
+                }
+            });
+        });
+}
+
+/// Shared badge styling for [`RiskTier`].
+pub fn risk_badge(ui: &mut Ui<'_>, tier: RiskTier) {
+    let (label, tone) = match tier {
+        RiskTier::Safe => ("Safe", Tone::Success),
+        RiskTier::Moderate => ("Moderate", Tone::Accent),
+        RiskTier::Caution => ("Caution", Tone::Warning),
+        RiskTier::Destructive => ("Destructive", Tone::Danger),
+    };
+    ui.badge(label).tone(tone);
+}

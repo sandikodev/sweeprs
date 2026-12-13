@@ -1,0 +1,34 @@
+[package]
+name = "sweeprs-gui"
+version = "0.1.0"
+description = "Native CPU-rendered desktop GUI & multi-DE system tray for sweeprs (powered by cpui)"
+authors = ["sandikodev"]
+license = "MIT OR Apache-2.0"
+edition = "2024"
+rust-version = "1.92"
+repository = "https://github.com/sandikodev/sweeprs"
+
+[workspace]
+
+[dependencies]
+cpui = { version = "0.1.3", features = ["png"] }
+png = "0.18"
+sweeprs-core = { path = "../../crates/sweeprs-core" }
+sweeprs-rules = { path = "../../crates/sweeprs-rules" }
+sweeprs-platform = { path = "../../crates/sweeprs-platform" }
+sweeprs-gui-core = { path = "../../crates/sweeprs-gui-core" }
+
+[target.'cfg(any(windows, target_os = "macos"))'.dependencies]
+tray-icon = { version = "0.28", default-features = false, features = ["muda-common-controls-v6"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+ksni = { version = "0.3", default-features = false, features = ["blocking", "async-io"] }
+
+[build-dependencies]
+# Reserved for future Windows resource embedding if desired.
+
+[profile.release]
+opt-level = 2
+lto = "thin"
+codegen-units = 1
+strip = true

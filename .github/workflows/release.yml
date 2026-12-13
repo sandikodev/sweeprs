@@ -1,0 +1,195 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  RUSTFLAGS: -D warnings
+
+jobs:
+  preflight:
+    name: Pre-Release Workspace Verification
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust stable toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Cache Cargo artifacts
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: release-preflight
+
+      - name: Verify formatting, lockfile, and tests
+        run: |
+          cargo fmt --all -- --check
+          cargo check --workspace --locked
+          cargo test --workspace --locked
+
+  build:
+    name: Build (${{ matrix.target }})
+    needs: preflight
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: x86_64-unknown-linux-gnu
+            os: ubuntu-latest
+            archive: tar.gz
+            ext: ""
+            apt_pkg: ""
+            linker: ""
+          - target: x86_64-unknown-linux-musl
+            os: ubuntu-latest
+            archive: tar.gz
+            ext: ""
+            apt_pkg: musl-tools
+            linker: ""
+          - target: aarch64-unknown-linux-musl
+            os: ubuntu-latest
+            archive: tar.gz
+            ext: ""
+            apt_pkg: gcc-aarch64-linux-gnu
+            linker: aarch64-linux-gnu-gcc
+          - target: x86_64-apple-darwin
+            os: macos-latest
+            archive: tar.gz
+            ext: ""
+            apt_pkg: ""
+            linker: ""
+          - target: aarch64-apple-darwin
+            os: macos-latest
+            archive: tar.gz
+            ext: ""
+            apt_pkg: ""
+            linker: ""
+          - target: x86_64-pc-windows-msvc
+            os: windows-latest
+            archive: zip
+            ext: ".exe"
+            apt_pkg: ""
+            linker: ""
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust stable toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - name: Cache Cargo artifacts
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: release-${{ matrix.target }}
+
+      - name: Install Linux cross/musl toolchain packages
+        if: matrix.apt_pkg != ''
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ${{ matrix.apt_pkg }}
+
+      - name: Determine release tag
+        id: meta
+        shell: bash
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+            TAG="${GITHUB_REF_NAME}"
+          else
+            TAG="v0.0.0-${GITHUB_SHA::7}"
+          fi
+          echo "tag=${TAG}" >> "${GITHUB_OUTPUT}"
+
+      - name: Build sweeprs and sweeprs-tui
+        shell: bash
+        env:
+          CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER: ${{ matrix.linker }}
+          CC_aarch64_unknown_linux_musl: ${{ matrix.linker }}
+        run: |
+          cargo build --release --locked --target "${{ matrix.target }}" -p sweeprs-cli -p sweeprs-tui
+
+      - name: Package release archive (Unix/macOS tar.gz)
+        if: matrix.archive == 'tar.gz'
+        shell: bash
+        run: |
+          STAGE="dist/stage"
+          OUT="dist/sweeprs-${{ steps.meta.outputs.tag }}-${{ matrix.target }}.tar.gz"
+          mkdir -p "${STAGE}"
+          cp "target/${{ matrix.target }}/release/sweeprs${{ matrix.ext }}" "${STAGE}/"
+          cp "target/${{ matrix.target }}/release/sweeprs-tui${{ matrix.ext }}" "${STAGE}/"
+          cp README.md CATALOG.md "${STAGE}/"
+          chmod +x "${STAGE}/sweeprs${{ matrix.ext }}" "${STAGE}/sweeprs-tui${{ matrix.ext }}"
+          tar -C "${STAGE}" -czf "${OUT}" .
+          rm -rf "${STAGE}"
+
+      - name: Package release archive (Windows zip)
+        if: matrix.archive == 'zip'
+        shell: pwsh
+        run: |
+          $stage = "dist/stage"
+          $out = "dist/sweeprs-${{ steps.meta.outputs.tag }}-${{ matrix.target }}.zip"
+          New-Item -ItemType Directory -Force -Path $stage | Out-Null
+          Copy-Item "target/${{ matrix.target }}/release/sweeprs${{ matrix.ext }}" $stage
+          Copy-Item "target/${{ matrix.target }}/release/sweeprs-tui${{ matrix.ext }}" $stage
+          Copy-Item "README.md", "CATALOG.md" $stage
+          Compress-Archive -Path "$stage/*" -DestinationPath $out -Force
+          Remove-Item -Recurse -Force $stage
+
+      - name: Upload target archive
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ matrix.target }}
+          path: dist/sweeprs-*.*
+          if-no-files-found: error
+          retention-days: 5
+
+  release:
+    name: Checksums & GitHub Release
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download all target archives
+        uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          path: dist
+          merge-multiple: true
+
+      - name: Generate and verify SHA256SUMS.txt
+        shell: bash
+        run: |
+          cd dist
+          LC_ALL=C ls -1 sweeprs-*.tar.gz sweeprs-*.zip | sort | xargs sha256sum > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt
+
+      - name: Upload checksummed release bundle artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: sweeprs-release-bundle
+          path: dist/*
+          retention-days: 7
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            dist/sweeprs-*.tar.gz
+            dist/sweeprs-*.zip
+            dist/SHA256SUMS.txt

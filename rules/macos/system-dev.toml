@@ -1,0 +1,119 @@
+[pack]
+id = "macos-system-dev"
+title = "macOS User and Developer Cleanup Rules"
+description = "Cleanup rules for macOS (Apple Silicon and Intel) covering non-TCC user library caches, Xcode DerivedData, Homebrew caches, and developer logs with APFS snapshot notes."
+version = "0.1.0"
+schema_version = 1
+license = "MIT OR Apache-2.0"
+maintainers = ["sweeprs-maintainers"]
+
+[[rules]]
+id = "macos.user.library-caches"
+title = "macOS Non-TCC Developer and Application Caches"
+description = "Explicitly scoped user caches under ~/Library/Caches for developer tools (SwiftPM, CocoaPods, Xcode caches, clang, TypeScript). Strictly excludes TCC-protected Mail, Photos, Messages, and Safari directories."
+platforms = ["mac_os"]
+distro_families = []
+libc_allowlist = ["system"]
+requires_privilege = "user"
+sandbox_compatible = false
+risk_tier = "moderate"
+target_kind = "cache"
+paths = [
+  "${HOME}/Library/Caches/org.swift.swiftpm",
+  "${HOME}/Library/Caches/CocoaPods",
+  "${HOME}/Library/Caches/com.apple.dt.Xcode",
+  "${HOME}/Library/Caches/clang",
+  "${HOME}/Library/Caches/typescript",
+]
+exclude_globs = [
+  "*.lock",
+  "*.pid",
+  "*.sock",
+  "*com.apple.Safari*",
+  "*com.apple.mail*",
+  "*com.apple.MobileSMS*",
+]
+min_age_hours = 168
+reversible = true
+advisory_only = false
+maintainers = ["sweeprs-maintainers"]
+verification_notes = "Starter baseline rule — pending CI/VM conformance verification on target macOS environment (designed to exclude TCC-protected directories while quarantining developer caches)."
+
+[[rules]]
+id = "macos.xcode.derived-data"
+title = "Xcode DerivedData Build Artifacts"
+description = "Intermediate compiler objects, index stores, and build products in ~/Library/Developer/Xcode/DerivedData. Note: on APFS volumes with Time Machine local snapshots, space may not appear free until snapshots expire or thin."
+platforms = ["mac_os"]
+distro_families = []
+libc_allowlist = ["system"]
+requires_privilege = "user"
+sandbox_compatible = false
+risk_tier = "moderate"
+target_kind = "build_artifact"
+paths = ["${HOME}/Library/Developer/Xcode/DerivedData"]
+exclude_globs = ["*.lock", "*.pid", "ModuleCache.noindex/*.lock"]
+min_age_hours = 168
+reversible = true
+advisory_only = false
+maintainers = ["sweeprs-maintainers"]
+verification_notes = "Starter baseline rule — pending CI/VM conformance verification on target macOS/Xcode environment (designed to quarantine aged DerivedData folders while preserving lockfiles)."
+
+[[rules]]
+id = "macos.xcode.device-support-advisory"
+title = "Xcode iOS DeviceSupport Symbols Advisory"
+description = "Debug symbol caches per iOS/watchOS build under ~/Library/Developer/Xcode/iOS DeviceSupport can consume tens of gigabytes. Review manually or remove only symbols for OS versions no longer tested."
+platforms = ["mac_os"]
+distro_families = []
+libc_allowlist = ["system"]
+requires_privilege = "user"
+sandbox_compatible = false
+risk_tier = "caution"
+target_kind = "build_artifact"
+paths = ["${HOME}/Library/Developer/Xcode/iOS DeviceSupport"]
+exclude_globs = ["*.lock", "*.pid"]
+min_age_hours = 720
+reversible = true
+advisory_only = true
+maintainers = ["sweeprs-maintainers"]
+verification_notes = "Starter baseline rule — pending CI/VM conformance verification on target macOS/Xcode environment (advisory_only=true; surfaces per-OS symbol directory footprint without automatic deletion)."
+
+[[rules]]
+id = "macos.homebrew.cache"
+title = "Homebrew Formula and Cask Download Cache"
+description = "Downloaded bottles, source tarballs, and cask installers in ~/Library/Caches/Homebrew. Homebrew re-downloads formulas if reinstalled."
+platforms = ["mac_os"]
+distro_families = []
+libc_allowlist = ["system"]
+requires_privilege = "user"
+sandbox_compatible = false
+risk_tier = "safe"
+target_kind = "package_cache"
+paths = ["${HOME}/Library/Caches/Homebrew"]
+exclude_globs = ["*.lock", "*.incomplete", "locks/**"]
+min_age_hours = 168
+reversible = true
+advisory_only = false
+maintainers = ["sweeprs-maintainers"]
+verification_notes = "Starter baseline rule — pending CI/VM conformance verification on target macOS/Homebrew environment (designed to preserve locks/ and incomplete downloads while quarantining aged bottles)."
+
+[[rules]]
+id = "macos.user.logs"
+title = "macOS User Homebrew and Diagnostic Report Logs"
+description = "Aged Homebrew build logs and local user crash/diagnostic reports under ~/Library/Logs, excluding active session logs and TCC-protected user data."
+platforms = ["mac_os"]
+distro_families = []
+libc_allowlist = ["system"]
+requires_privilege = "user"
+sandbox_compatible = false
+risk_tier = "safe"
+target_kind = "log"
+paths = [
+  "${HOME}/Library/Logs/Homebrew",
+  "${HOME}/Library/Logs/DiagnosticReports",
+]
+exclude_globs = ["*.lock", "*.pid", "Retired/**"]
+min_age_hours = 336
+reversible = true
+advisory_only = false
+maintainers = ["sweeprs-maintainers"]
+verification_notes = "Starter baseline rule — pending CI/VM conformance verification on target macOS environment (designed to quarantine aged Homebrew and DiagnosticReports logs without touching TCC-protected paths)."

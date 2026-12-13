@@ -1,0 +1,55 @@
+# STARTER TEMPLATE — Homebrew Formula for sweeprs
+# Replace repository URL, version, and SHA-256 digests from SHA256SUMS.txt
+# before publishing to a Homebrew tap (e.g., `Formula/sweeprs.rb`).
+
+class Sweeprs < Formula
+  desc "Headless, agent-first, policy-gated cross-platform system cleaner"
+  homepage "https://github.com/sweeprs/sweeprs"
+  version "0.1.0"
+  license any_of: ["MIT", "Apache-2.0"]
+
+  on_macos do
+    on_arm do
+      url "https://github.com/sweeprs/sweeprs/releases/download/v#{version}/sweeprs-v#{version}-aarch64-apple-darwin.tar.gz"
+      sha256 "REPLACE_WITH_AARCH64_APPLE_DARWIN_SHA256"
+    end
+    on_intel do
+      url "https://github.com/sweeprs/sweeprs/releases/download/v#{version}/sweeprs-v#{version}-x86_64-apple-darwin.tar.gz"
+      sha256 "REPLACE_WITH_X86_64_APPLE_DARWIN_SHA256"
+    end
+  end
+
+  on_linux do
+    on_intel do
+      url "https://github.com/sweeprs/sweeprs/releases/download/v#{version}/sweeprs-v#{version}-x86_64-unknown-linux-musl.tar.gz"
+      sha256 "REPLACE_WITH_X86_64_LINUX_MUSL_SHA256"
+    end
+    on_arm do
+      url "https://github.com/sweeprs/sweeprs/releases/download/v#{version}/sweeprs-v#{version}-aarch64-unknown-linux-musl.tar.gz"
+      sha256 "REPLACE_WITH_AARCH64_LINUX_MUSL_SHA256"
+    end
+  end
+
+  def install
+    bin.install "sweeprs"
+    bin.install "sweeprs-tui"
+    doc.install "README.md" if File.exist?("README.md")
+    doc.install "CATALOG.md" if File.exist?("CATALOG.md")
+  end
+
+  def caveats
+    <<~EOS
+      sweeprs runs in analyze-only mode by default and requires a SHA-256
+      plan_digest to apply quarantine or permanent deletions.
+      System-wide policy overrides may be placed at:
+        #{etc}/sweeprs/policy.toml (or /Library/Application Support/sweeprs/policy.toml on macOS)
+    EOS
+  end
+
+  test do
+    output = shell_output("#{bin}/sweeprs --output json profile")
+    assert_match "\"target_id\"", output
+    rules_output = shell_output("#{bin}/sweeprs --output json rules validate")
+    assert_match "\"valid\": true", rules_output
+  end
+end

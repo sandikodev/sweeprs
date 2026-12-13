@@ -1,0 +1,137 @@
+[pack]
+id = "linux-server-containers"
+title = "Linux Server and Container Maintenance Rules"
+description = "Server and container runtime maintenance rules for Linux hosts covering aged /var/tmp files, old package/installer logs, and advisory-only systemd journal, Docker BuildKit, and Podman storage footprint reporting."
+version = "0.1.0"
+schema_version = 1
+license = "MIT OR Apache-2.0"
+maintainers = ["sweeprs-maintainers"]
+
+[[rules]]
+id = "linux.server.var-tmp"
+title = "Linux Persistent Temporary Files (/var/tmp)"
+description = "Aged temporary files under /var/tmp on Linux servers. Preserves active systemd-private directories, X11/ICE sockets, lockfiles, and PID files."
+target_ids = ["linux"]
+family_tags = []
+abi_allowlist = []
+requires_privilege = "user"
+sandbox_compatible = true
+risk_tier = "safe"
+target_kind = "temp"
+paths = ["/var/tmp"]
+exclude_globs = [
+  "*.lock",
+  "*.lck",
+  "*.pid",
+  "*.sock",
+  "*.socket",
+  "systemd-private-*",
+  ".X11-unix/**",
+  ".ICE-unix/**",
+]
+min_age_hours = 168
+reversible = true
+advisory_only = false
+maintainers = ["sweeprs-maintainers"]
+verification_notes = "Starter baseline rule — pending CI container/VM conformance verification on target Linux server environment (designed to preserve systemd-private dirs, sockets, PIDs, and lockfiles under /var/tmp)."
+
+[[rules]]
+id = "linux.server.var-log-old"
+title = "Aged APT and Installer Logs"
+description = "Aged rotated package manager and OS installer logs under /var/log/apt and /var/log/installer. Preserves active logs, lockfiles, PID files, and login accounting databases."
+target_ids = ["linux"]
+family_tags = []
+abi_allowlist = []
+requires_privilege = "root"
+sandbox_compatible = false
+risk_tier = "moderate"
+target_kind = "log"
+paths = [
+  "/var/log/apt",
+  "/var/log/installer",
+]
+exclude_globs = [
+  "history.log",
+  "term.log",
+  "eipp.log.xz",
+  "wtmp",
+  "btmp",
+  "lastlog",
+  "*.pid",
+  "*.lock",
+]
+min_age_hours = 336
+reversible = true
+advisory_only = false
+maintainers = ["sweeprs-maintainers"]
+verification_notes = "Starter baseline rule — pending CI container/VM conformance verification on target Linux server environment (designed to preserve active apt logs and lockfiles while quarantining aged logs)."
+
+[[rules]]
+id = "linux.server.systemd-journal-advisory"
+title = "Systemd Journal Vacuum Advisory"
+description = "Systemd binary journal files under /var/log/journal can consume significant disk space on long-lived Linux servers. Never unlink live journal ring files directly; run 'sudo journalctl --vacuum-time=14d' to prune aged journals safely."
+target_ids = ["linux"]
+family_tags = []
+abi_allowlist = []
+requires_privilege = "root"
+sandbox_compatible = false
+risk_tier = "caution"
+target_kind = "log"
+paths = ["/var/log/journal"]
+exclude_globs = [
+  "system.journal",
+  "user-*.journal",
+  "*.lock",
+]
+min_age_hours = 336
+reversible = false
+advisory_only = true
+maintainers = ["sweeprs-maintainers"]
+verification_notes = "Starter baseline rule — pending CI container/VM conformance verification on target systemd server environment (advisory_only=true; surfaces /var/log/journal footprint and recommends journalctl --vacuum-time=14d)."
+
+[[rules]]
+id = "linux.server.docker-overlay-advisory"
+title = "Docker BuildKit Cache Advisory"
+description = "Docker BuildKit build caches under /var/lib/docker/buildkit can grow substantially on CI and container hosts. Never mutate Docker internal state directly on disk; run 'docker builder prune' to reclaim build cache safely."
+target_ids = ["linux"]
+family_tags = []
+abi_allowlist = []
+requires_privilege = "root"
+sandbox_compatible = false
+risk_tier = "caution"
+target_kind = "container_artifact"
+paths = ["/var/lib/docker/buildkit"]
+exclude_globs = [
+  "*.lock",
+  "*.db",
+  "*.bolt",
+  "cache.db*",
+]
+min_age_hours = 168
+reversible = false
+advisory_only = true
+maintainers = ["sweeprs-maintainers"]
+verification_notes = "Starter baseline rule — pending CI container/VM conformance verification on target Docker host environment (advisory_only=true; reports BuildKit cache footprint and recommends docker builder prune)."
+
+[[rules]]
+id = "linux.server.podman-storage-advisory"
+title = "Rootless Podman Overlay Image Storage Advisory"
+description = "Rootless Podman image layers under ${HOME}/.local/share/containers/storage/overlay-images accumulate unused container images and dangling layers. Never delete container storage files directly; run 'podman system prune' to reclaim space safely."
+target_ids = ["linux"]
+family_tags = []
+abi_allowlist = []
+requires_privilege = "user"
+sandbox_compatible = false
+risk_tier = "caution"
+target_kind = "container_artifact"
+paths = ["${HOME}/.local/share/containers/storage/overlay-images"]
+exclude_globs = [
+  "*.lock",
+  "*.json",
+  "layers.lock",
+]
+min_age_hours = 168
+reversible = false
+advisory_only = true
+maintainers = ["sweeprs-maintainers"]
+verification_notes = "Starter baseline rule — pending CI container/VM conformance verification on target Podman environment (advisory_only=true; reports overlay-images footprint and recommends podman system prune)."

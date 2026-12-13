@@ -1,0 +1,51 @@
+# STARTER TEMPLATE — Arch Linux / AUR PKGBUILD for sweeprs
+# Replace repository URL and checksums before publishing to AUR.
+# Copy to `PKGBUILD` when testing with `makepkg`.
+
+pkgname=sweeprs
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="Headless, agent-first, policy-gated cross-platform system cleaner (CLI, MCP, TUI)"
+arch=('x86_64' 'aarch64')
+url="https://github.com/sweeprs/sweeprs"
+license=('MIT' 'Apache-2.0')
+depends=('gcc-libs')
+makedepends=('cargo')
+optdepends=(
+  'systemd: scheduled quarantine pruning via sweeprs-prune.timer'
+)
+backup=('etc/sweeprs/policy.toml')
+source=("${pkgname}-${pkgver}.tar.gz::${url}/archive/refs/tags/v${pkgver}.tar.gz")
+sha256sums=('REPLACE_WITH_SOURCE_TARBALL_SHA256')
+
+prepare() {
+  cd "${srcdir}/${pkgname}-${pkgver}"
+  export RUSTUP_TOOLCHAIN=stable
+  cargo fetch --locked --target "$(rustc -vV | sed -n 's/host: //p')"
+}
+
+build() {
+  cd "${srcdir}/${pkgname}-${pkgver}"
+  export RUSTUP_TOOLCHAIN=stable
+  export CARGO_TARGET_DIR=target
+  cargo build --frozen --release -p sweeprs-cli -p sweeprs-tui
+}
+
+check() {
+  cd "${srcdir}/${pkgname}-${pkgver}"
+  export RUSTUP_TOOLCHAIN=stable
+  export CARGO_TARGET_DIR=target
+  cargo test --frozen --workspace
+}
+
+package() {
+  cd "${srcdir}/${pkgname}-${pkgver}"
+  install -Dm755 "target/release/sweeprs" "${pkgdir}/usr/bin/sweeprs"
+  install -Dm755 "target/release/sweeprs-tui" "${pkgdir}/usr/bin/sweeprs-tui"
+
+  install -Dm644 "README.md" "${pkgdir}/usr/share/doc/${pkgname}/README.md"
+  install -Dm644 "CATALOG.md" "${pkgdir}/usr/share/doc/${pkgname}/CATALOG.md"
+  install -Dm644 "packaging/enterprise/policy.toml.example" "${pkgdir}/etc/sweeprs/policy.toml"
+  install -Dm644 "packaging/systemd/sweeprs-prune.service.example" "${pkgdir}/usr/lib/systemd/system/sweeprs-prune.service"
+  install -Dm644 "packaging/systemd/sweeprs-prune.timer.example" "${pkgdir}/usr/lib/systemd/system/sweeprs-prune.timer"
+}

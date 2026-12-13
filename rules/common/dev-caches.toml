@@ -1,0 +1,170 @@
+[pack]
+id = "common-dev-caches"
+title = "Common Developer Tool Caches"
+description = "Cross-platform developer package and build caches (Cargo, npm, pnpm, pip, uv) that owning tools regenerate cleanly without losing project source or credentials."
+version = "0.1.0"
+schema_version = 1
+license = "MIT OR Apache-2.0"
+maintainers = ["sweeprs-maintainers"]
+
+[[rules]]
+id = "common.cargo.registry-cache"
+title = "Cargo Registry Source and Crate Cache"
+description = "Cached .crate archives and unpacked crate sources stored under CARGO_HOME. Cargo re-downloads needed crates automatically on the next build."
+platforms = ["linux", "mac_os", "android", "windows_native", "windows_wsl"]
+distro_families = []
+libc_allowlist = []
+requires_privilege = "user"
+sandbox_compatible = true
+risk_tier = "safe"
+target_kind = "package_cache"
+paths = [
+  "${HOME}/.cargo/registry/cache",
+  "${HOME}/.cargo/registry/src",
+]
+exclude_globs = ["*.lock", ".package-cache", "*.crate.part"]
+min_age_hours = 168
+reversible = true
+advisory_only = false
+maintainers = ["sweeprs-maintainers"]
+verification_notes = "Starter baseline rule — pending CI container/VM conformance verification across target environments (designed to preserve lockfiles and .package-cache while quarantining aged crates)."
+
+[[rules]]
+id = "common.cargo.git-db"
+title = "Cargo Git Dependency Cache"
+description = "Bare git mirrors and checkout directories cached by Cargo for git-based dependencies. Removing older entries requires re-cloning on the next build."
+platforms = ["linux", "mac_os", "android", "windows_native", "windows_wsl"]
+distro_families = []
+libc_allowlist = []
+requires_privilege = "user"
+sandbox_compatible = true
+risk_tier = "moderate"
+target_kind = "package_cache"
+paths = [
+  "${HOME}/.cargo/git/db",
+  "${HOME}/.cargo/git/checkouts",
+]
+exclude_globs = ["*.lock", ".cargo-ok"]
+min_age_hours = 336
+reversible = true
+advisory_only = false
+maintainers = ["sweeprs-maintainers"]
+verification_notes = "Starter baseline rule — pending CI container/VM conformance verification across target environments (designed to preserve Cargo.lock and .cargo-ok while quarantining aged git caches)."
+
+[[rules]]
+id = "common.cargo.target-advisory"
+title = "Cargo Workspace Target Directory Cleanup Advisory"
+description = "Rust workspace target/ directories can grow to tens of gigabytes. Because target/ may contain developer-kept release binaries or active build artifacts, run 'cargo clean' per project rather than sweeping globally."
+platforms = ["linux", "mac_os", "android", "windows_native", "windows_wsl"]
+distro_families = []
+libc_allowlist = []
+requires_privilege = "user"
+sandbox_compatible = true
+risk_tier = "moderate"
+target_kind = "build_artifact"
+paths = [
+  "${HOME}/projects/*/target",
+  "${HOME}/src/*/target",
+]
+exclude_globs = ["*.lock", ".rustc_info.json", "CACHEDIR.TAG"]
+min_age_hours = 336
+reversible = true
+advisory_only = true
+maintainers = ["sweeprs-maintainers"]
+verification_notes = "Starter baseline rule — pending CI/VM conformance verification across target environments (advisory_only=true; surfaces workspace target/ footprint for manual cargo clean)."
+
+[[rules]]
+id = "common.npm.cache"
+title = "npm Content-Addressable Cache and Logs"
+description = "Downloaded npm tarball cache and older debug logs. Does not touch project node_modules or user .npmrc authentication tokens."
+platforms = ["linux", "mac_os", "android", "windows_native", "windows_wsl"]
+distro_families = []
+libc_allowlist = []
+requires_privilege = "user"
+sandbox_compatible = true
+risk_tier = "safe"
+target_kind = "package_cache"
+paths = [
+  "${HOME}/.npm/_cacache",
+  "${HOME}/.npm/_logs",
+  "%LOCALAPPDATA%\\npm-cache\\_cacache",
+  "%LOCALAPPDATA%\\npm-cache\\_logs",
+]
+exclude_globs = ["*.lock", "*.pid", ".npmrc", "*credentials*"]
+min_age_hours = 168
+reversible = true
+advisory_only = false
+maintainers = ["sweeprs-maintainers"]
+verification_notes = "Starter baseline rule — pending CI container/VM conformance verification across target environments (designed to preserve .npmrc and credentials while quarantining aged _cacache/_logs)."
+
+[[rules]]
+id = "common.pnpm.store-cache"
+title = "pnpm Global Cache and Metadata"
+description = "HTTP metadata and download caches maintained by pnpm. Re-downloaded automatically on subsequent package installations."
+platforms = ["linux", "mac_os", "android", "windows_native", "windows_wsl"]
+distro_families = []
+libc_allowlist = []
+requires_privilege = "user"
+sandbox_compatible = true
+risk_tier = "moderate"
+target_kind = "package_cache"
+paths = [
+  "${XDG_CACHE_HOME}/pnpm",
+  "${HOME}/.cache/pnpm",
+  "${HOME}/Library/Caches/pnpm",
+  "%LOCALAPPDATA%\\pnpm-cache",
+]
+exclude_globs = ["*.lock", "*.tmp", "metadata*.json", ".lock"]
+min_age_hours = 336
+reversible = true
+advisory_only = false
+maintainers = ["sweeprs-maintainers"]
+verification_notes = "Starter baseline rule — pending CI container/VM conformance verification across target environments (designed to preserve lockfiles and metadata while quarantining aged pnpm cache)."
+
+[[rules]]
+id = "common.pip.cache"
+title = "Python pip HTTP and Wheel Cache"
+description = "Cached HTTP responses and built wheels stored by pip. Safe to remove; pip re-downloads or rebuilds wheels as needed without affecting virtualenvs."
+platforms = ["linux", "mac_os", "android", "windows_native", "windows_wsl"]
+distro_families = []
+libc_allowlist = []
+requires_privilege = "user"
+sandbox_compatible = true
+risk_tier = "safe"
+target_kind = "package_cache"
+paths = [
+  "${XDG_CACHE_HOME}/pip",
+  "${HOME}/.cache/pip",
+  "${HOME}/Library/Caches/pip",
+  "%LOCALAPPDATA%\\pip\\Cache",
+]
+exclude_globs = ["*.lock", "selfcheck/**", "*.tmp"]
+min_age_hours = 168
+reversible = true
+advisory_only = false
+maintainers = ["sweeprs-maintainers"]
+verification_notes = "Starter baseline rule — pending CI container/VM conformance verification across target environments (designed to preserve selfcheck state and lockfiles while quarantining aged pip cache)."
+
+[[rules]]
+id = "common.uv.cache"
+title = "uv Python Package and Archive Cache"
+description = "Cached Python wheels, source archives, and resolver metadata managed by Astral uv. Virtual environments remain intact unless using hardlinks on the same filesystem."
+platforms = ["linux", "mac_os", "android", "windows_native", "windows_wsl"]
+distro_families = []
+libc_allowlist = []
+requires_privilege = "user"
+sandbox_compatible = true
+risk_tier = "safe"
+target_kind = "package_cache"
+paths = [
+  "${XDG_CACHE_HOME}/uv",
+  "${HOME}/.cache/uv",
+  "${HOME}/Library/Caches/uv",
+  "%LOCALAPPDATA%\\uv\\cache",
+]
+exclude_globs = ["*.lock", ".lock", "*.tmp", "sdists-v*/.lock"]
+min_age_hours = 168
+reversible = true
+advisory_only = false
+maintainers = ["sweeprs-maintainers"]
+verification_notes = "Starter baseline rule — pending CI container/VM conformance verification across target environments (designed to preserve lockfiles while quarantining aged uv cache entries)."

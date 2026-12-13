@@ -1,0 +1,40 @@
+# STARTER TEMPLATE — Windows Package Manager (winget) singleton manifest for sweeprs
+# Replace InstallerUrl and InstallerSha256 from SHA256SUMS.txt before submitting to winget-pkgs.
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.singleton.1.6.0.schema.json
+
+PackageIdentifier: sandikodev.sweeprs
+PackageVersion: 0.1.0
+PackageLocale: en-US
+Publisher: sandikodev
+PublisherUrl: https://github.com/sandikodev/sweeprs
+PublisherSupportUrl: https://github.com/sandikodev/sweeprs/issues
+PackageName: sweeprs
+PackageUrl: https://github.com/sandikodev/sweeprs
+License: MIT OR Apache-2.0
+LicenseUrl: https://github.com/sandikodev/sweeprs
+ShortDescription: Headless, agent-first, policy-gated cross-platform system cleaner (CLI, MCP, TUI).
+Description: >-
+  sweeprs is a deterministic, two-phase, policy-gated disk hygiene engine written in Rust.
+  Includes the `sweeprs` CLI/MCP server and `sweeprs-tui` terminal interface with NTFS
+  reparse-point guards and reversible quarantine staging.
+Moniker: sweeprs
+Tags:
+  - cleaner
+  - cli
+  - disk-usage
+  - mcp
+  - rust
+  - tui
+Installers:
+  - Architecture: x64
+    InstallerType: zip
+    NestedInstallerType: portable
+    NestedInstallerFiles:
+      - RelativeFilePath: sweeprs.exe
+        PortableCommandAlias: sweeprs
+      - RelativeFilePath: sweeprs-tui.exe
+        PortableCommandAlias: sweeprs-tui
+    InstallerUrl: https://github.com/sandikodev/sweeprs/releases/download/v0.1.0/sweeprs-v0.1.0-x86_64-pc-windows-msvc.zip
+    InstallerSha256: REPLACE_WITH_X86_64_PC_WINDOWS_MSVC_ZIP_SHA256
+ManifestType: singleton
+ManifestVersion: 1.6.0

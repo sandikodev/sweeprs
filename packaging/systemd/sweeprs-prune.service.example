@@ -1,0 +1,31 @@
+# STARTER TEMPLATE — systemd oneshot service for scheduled quarantine TTL pruning
+# Install as `/etc/systemd/system/sweeprs-prune.service` (or user unit
+# `~/.config/systemd/user/sweeprs-prune.service` without User/Group/ProtectSystem).
+
+[Unit]
+Description=Prune expired sweeprs quarantine entries
+Documentation=https://github.com/sweeprs/sweeprs/blob/main/docs/DISTRIBUTION_AND_PACKAGING.md
+After=local-fs.target
+
+[Service]
+Type=oneshot
+# For user-level quarantine pruning, prefer running this as a `--user` systemd unit.
+# For system/service accounts, uncomment and set an explicit quarantine directory or policy file:
+# User=sweeprs
+# Group=sweeprs
+ExecStart=/usr/bin/sweeprs --output json quarantine prune --max-age-days 14
+Nice=10
+IOSchedulingClass=idle
+
+# Defense-in-depth sandboxing
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateNetwork=yes
+ProtectSystem=strict
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictRealtime=yes
+LockPersonality=yes
+# Allow write access only to the quarantine directory if using ProtectHome=yes:
+# ReadWritePaths=/var/lib/sweeprs/quarantine

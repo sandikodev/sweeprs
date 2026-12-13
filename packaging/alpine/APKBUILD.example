@@ -1,0 +1,40 @@
+# STARTER TEMPLATE — Alpine Linux APKBUILD for sweeprs
+# Replace repository URL, maintainer, and checksums before submitting to aports.
+# Copy to `APKBUILD` when testing with `abuild`.
+
+pkgname=sweeprs
+pkgver=0.1.0
+pkgrel=0
+pkgdesc="Headless, agent-first, policy-gated cross-platform system cleaner (CLI, MCP, TUI)"
+url="https://github.com/sweeprs/sweeprs"
+arch="x86_64 aarch64"
+license="MIT OR Apache-2.0"
+makedepends="cargo cargo-auditable"
+subpackages="$pkgname-doc"
+source="$pkgname-$pkgver.tar.gz::https://github.com/sweeprs/sweeprs/archive/refs/tags/v$pkgver.tar.gz"
+options="!check" # Override after verifying container test permissions in abuild rootbld
+
+prepare() {
+	default_prepare
+	cargo fetch --locked
+}
+
+build() {
+	cargo auditable build --release --frozen -p sweeprs-cli -p sweeprs-tui
+}
+
+check() {
+	cargo test --frozen --workspace
+}
+
+package() {
+	install -Dm755 target/release/sweeprs "$pkgdir"/usr/bin/sweeprs
+	install -Dm755 target/release/sweeprs-tui "$pkgdir"/usr/bin/sweeprs-tui
+	install -Dm644 README.md "$pkgdir"/usr/share/doc/$pkgname/README.md
+	install -Dm644 CATALOG.md "$pkgdir"/usr/share/doc/$pkgname/CATALOG.md
+	install -Dm644 packaging/enterprise/policy.toml.example "$pkgdir"/etc/sweeprs/policy.toml
+}
+
+sha512sums="
+REPLACE_WITH_SOURCE_TARBALL_SHA512  sweeprs-0.1.0.tar.gz
+"

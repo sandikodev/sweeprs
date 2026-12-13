@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- STARTER TEMPLATE — Chocolatey package specification (.nuspec) for sweeprs.
+     Replace download URL and SHA-256 checksum in tools/chocolateyinstall.ps1
+     from SHA256SUMS.txt before running `choco pack` and pushing to Chocolatey. -->
+<package xmlns="http://schemas.microsoft.com/packaging/2015/06/nuspec.xsd">
+  <metadata>
+    <id>sweeprs</id>
+    <version>0.1.0</version>
+    <packageSourceUrl>https://github.com/sandikodev/sweeprs</packageSourceUrl>
+    <owners>sandikodev</owners>
+    <title>sweeprs (CLI, MCP &amp; TUI)</title>
+    <authors>sandikodev</authors>
+    <projectUrl>https://github.com/sandikodev/sweeprs</projectUrl>
+    <copyright>Copyright (c) sandikodev and sweeprs contributors</copyright>
+    <licenseUrl>https://github.com/sandikodev/sweeprs/blob/main/Cargo.toml</licenseUrl>
+    <requireLicenseAcceptance>false</requireLicenseAcceptance>
+    <projectSourceUrl>https://github.com/sandikodev/sweeprs</projectSourceUrl>
+    <docsUrl>https://github.com/sandikodev/sweeprs/tree/main/docs</docsUrl>
+    <bugTrackerUrl>https://github.com/sandikodev/sweeprs/issues</bugTrackerUrl>
+    <tags>sweeprs cleaner cli disk-usage mcp rust tui quarantine</tags>
+    <summary>Headless, agent-first, policy-gated cross-platform system cleaner (CLI, MCP, TUI).</summary>
+    <description>sweeprs is a deterministic, two-phase, policy-gated disk hygiene engine written in Rust.
+Includes the `sweeprs` CLI/MCP server and `sweeprs-tui` terminal interface with NTFS
+reparse-point guards, target switching (`host`, `path:&lt;dir&gt;`, `docker:&lt;name&gt;`, `wsl:&lt;distro&gt;`),
+and reversible quarantine staging.
+
+By default, `sweeprs` runs in `AnalyzeOnly` mode and requires a SHA-256 `plan_digest`
+to quarantine or permanently delete candidates. Enterprise policy overrides can be placed
+at `%ProgramData%\sweeprs\policy.toml` or `%APPDATA%\sweeprs\policy.toml`.</description>
+    <releaseNotes>https://github.com/sandikodev/sweeprs/releases</releaseNotes>
+  </metadata>
+  <files>
+    <file src="tools\**" target="tools" />
+  </files>
+</package>

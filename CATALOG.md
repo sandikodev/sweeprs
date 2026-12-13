@@ -1,0 +1,91 @@
+# `sweeprs` Rule Catalog
+
+> **Note:** `CATALOG.md` is auto-generated from `rules/**/*.toml` via `sweeprs rules catalog --format markdown`. Do not edit manually.
+
+- **Embedded / Loaded Packs:** 13
+- **Total Rules:** 57
+- **Domain Categories:** 5
+- **Documentation:** [README.md](README.md) · [ARCHITECTURE.md](ARCHITECTURE.md) · [docs/RULE_AUTHORING_AND_GOVERNANCE.md](docs/RULE_AUTHORING_AND_GOVERNANCE.md)
+
+## Browsers (5)
+
+| Rule ID | Title | Target OS / Distro / ABI | Paths | Risk | Privilege | Mode (Quarantine / Advisory) | Pack |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `common.browser.brave-cache` | Brave Browser Cache | linux, mac_os, windows_native, windows_wsl | `${XDG_CACHE_HOME}/BraveSoftware/Brave-Browser/*/Cache`<br>`${XDG_CACHE_HOME}/BraveSoftware/Brave-Browser/*/Code Cache`<br>`${XDG_CACHE_HOME}/BraveSoftware/Brave-Browser/*/GPUCache`<br>`${HOME}/.cache/BraveSoftware/Brave-Browser/*/Cache`<br>`${HOME}/.cache/BraveSoftware/Brave-Browser/*/Code Cache`<br>`${HOME}/.cache/BraveSoftware/Brave-Browser/*/GPUCache`<br>`${HOME}/Library/Caches/BraveSoftware/Brave-Browser/*/Cache`<br>`${HOME}/Library/Caches/BraveSoftware/Brave-Browser/*/Code Cache`<br>`${HOME}/Library/Caches/BraveSoftware/Brave-Browser/*/GPUCache`<br>`%LOCALAPPDATA%\BraveSoftware\Brave-Browser\User Data\*\Cache`<br>`%LOCALAPPDATA%\BraveSoftware\Brave-Browser\User Data\*\Code Cache`<br>`%LOCALAPPDATA%\BraveSoftware\Brave-Browser\User Data\*\GPUCache` | `moderate` | `user` | Quarantine | `common-browsers` |
+| `common.browser.chrome-cache` | Google Chrome Browser Cache | linux, mac_os, windows_native, windows_wsl | `${XDG_CACHE_HOME}/google-chrome/*/Cache`<br>`${XDG_CACHE_HOME}/google-chrome/*/Code Cache`<br>`${XDG_CACHE_HOME}/google-chrome/*/GPUCache`<br>`${HOME}/.cache/google-chrome/*/Cache`<br>`${HOME}/.cache/google-chrome/*/Code Cache`<br>`${HOME}/.cache/google-chrome/*/GPUCache`<br>`${HOME}/Library/Caches/Google/Chrome/*/Cache`<br>`${HOME}/Library/Caches/Google/Chrome/*/Code Cache`<br>`${HOME}/Library/Caches/Google/Chrome/*/GPUCache`<br>`%LOCALAPPDATA%\Google\Chrome\User Data\*\Cache`<br>`%LOCALAPPDATA%\Google\Chrome\User Data\*\Code Cache`<br>`%LOCALAPPDATA%\Google\Chrome\User Data\*\GPUCache` | `moderate` | `user` | Quarantine | `common-browsers` |
+| `common.browser.chromium-cache` | Chromium Browser Cache | linux, mac_os, windows_native, windows_wsl | `${XDG_CACHE_HOME}/chromium/*/Cache`<br>`${XDG_CACHE_HOME}/chromium/*/Code Cache`<br>`${XDG_CACHE_HOME}/chromium/*/GPUCache`<br>`${HOME}/.cache/chromium/*/Cache`<br>`${HOME}/.cache/chromium/*/Code Cache`<br>`${HOME}/.cache/chromium/*/GPUCache`<br>`${HOME}/Library/Caches/Chromium/*/Cache`<br>`${HOME}/Library/Caches/Chromium/*/Code Cache`<br>`${HOME}/Library/Caches/Chromium/*/GPUCache`<br>`%LOCALAPPDATA%\Chromium\User Data\*\Cache`<br>`%LOCALAPPDATA%\Chromium\User Data\*\Code Cache`<br>`%LOCALAPPDATA%\Chromium\User Data\*\GPUCache` | `moderate` | `user` | Quarantine | `common-browsers` |
+| `common.browser.edge-cache` | Microsoft Edge Browser Cache | linux, mac_os, windows_native, windows_wsl | `${XDG_CACHE_HOME}/microsoft-edge/*/Cache`<br>`${XDG_CACHE_HOME}/microsoft-edge/*/Code Cache`<br>`${XDG_CACHE_HOME}/microsoft-edge/*/GPUCache`<br>`${HOME}/.cache/microsoft-edge/*/Cache`<br>`${HOME}/.cache/microsoft-edge/*/Code Cache`<br>`${HOME}/.cache/microsoft-edge/*/GPUCache`<br>`${HOME}/Library/Caches/Microsoft Edge/*/Cache`<br>`${HOME}/Library/Caches/Microsoft Edge/*/Code Cache`<br>`${HOME}/Library/Caches/Microsoft Edge/*/GPUCache`<br>`%LOCALAPPDATA%\Microsoft\Edge\User Data\*\Cache`<br>`%LOCALAPPDATA%\Microsoft\Edge\User Data\*\Code Cache`<br>`%LOCALAPPDATA%\Microsoft\Edge\User Data\*\GPUCache` | `moderate` | `user` | Quarantine | `common-browsers` |
+| `common.browser.firefox-cache` | Mozilla Firefox Browser Cache | linux, mac_os, windows_native, windows_wsl | `${XDG_CACHE_HOME}/mozilla/firefox/*/cache2/entries`<br>`${XDG_CACHE_HOME}/mozilla/firefox/*/startupCache`<br>`${HOME}/.cache/mozilla/firefox/*/cache2/entries`<br>`${HOME}/.cache/mozilla/firefox/*/startupCache`<br>`${HOME}/Library/Caches/Firefox/Profiles/*/cache2/entries`<br>`${HOME}/Library/Caches/Firefox/Profiles/*/startupCache`<br>`%LOCALAPPDATA%\Mozilla\Firefox\Profiles\*\cache2\entries`<br>`%LOCALAPPDATA%\Mozilla\Firefox\Profiles\*\startupCache` | `moderate` | `user` | Quarantine | `common-browsers` |
+
+## Text Editors & IDEs (6)
+
+| Rule ID | Title | Target OS / Distro / ABI | Paths | Risk | Privilege | Mode (Quarantine / Advisory) | Pack |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `common.editor.cursor-cache` | Cursor Editor Cache and Logs | linux, mac_os, windows_native, windows_wsl | `${XDG_CONFIG_HOME}/Cursor/Cache`<br>`${XDG_CONFIG_HOME}/Cursor/CachedData`<br>`${XDG_CONFIG_HOME}/Cursor/GPUCache`<br>`${XDG_CONFIG_HOME}/Cursor/logs`<br>`${HOME}/.config/Cursor/Cache`<br>`${HOME}/.config/Cursor/CachedData`<br>`${HOME}/.config/Cursor/GPUCache`<br>`${HOME}/.config/Cursor/logs`<br>`${HOME}/Library/Application Support/Cursor/Cache`<br>`${HOME}/Library/Application Support/Cursor/CachedData`<br>`${HOME}/Library/Application Support/Cursor/GPUCache`<br>`${HOME}/Library/Application Support/Cursor/logs`<br>`%APPDATA%\Cursor\Cache`<br>`%APPDATA%\Cursor\CachedData`<br>`%APPDATA%\Cursor\GPUCache`<br>`%APPDATA%\Cursor\logs` | `safe` | `user` | Quarantine | `common-editors-ide` |
+| `common.editor.jetbrains-cache` | JetBrains IDE Caches and Indexes | linux, mac_os, windows_native, windows_wsl | `${XDG_CACHE_HOME}/JetBrains`<br>`${HOME}/.cache/JetBrains`<br>`${HOME}/Library/Caches/JetBrains`<br>`%LOCALAPPDATA%\JetBrains` | `safe` | `user` | Quarantine | `common-editors-ide` |
+| `common.editor.neovim-logs` | Neovim Aged State Logs and Temporary Swap Artifacts | linux, mac_os, windows_native, windows_wsl | `${XDG_STATE_HOME}/nvim`<br>`${HOME}/.local/state/nvim`<br>`%LOCALAPPDATA%\nvim-data` | `safe` | `user` | Quarantine | `common-editors-ide` |
+| `common.editor.sublime-cache` | Sublime Text Cache and Symbol Index | linux, mac_os, windows_native | `${XDG_CACHE_HOME}/sublime-text`<br>`${HOME}/.cache/sublime-text`<br>`${HOME}/.cache/sublime-text-3`<br>`${HOME}/Library/Caches/com.sublimetext.4`<br>`${HOME}/Library/Caches/com.sublimetext.3`<br>`%LOCALAPPDATA%\Sublime Text\Cache`<br>`%LOCALAPPDATA%\Sublime Text\Index`<br>`%LOCALAPPDATA%\Sublime Text 3\Cache`<br>`%LOCALAPPDATA%\Sublime Text 3\Index` | `safe` | `user` | Quarantine | `common-editors-ide` |
+| `common.editor.vscode-cache` | Visual Studio Code Editor Cache and Logs | linux, mac_os, windows_native, windows_wsl | `${XDG_CONFIG_HOME}/Code/Cache`<br>`${XDG_CONFIG_HOME}/Code/CachedData`<br>`${XDG_CONFIG_HOME}/Code/CachedExtensionVSIXs`<br>`${XDG_CONFIG_HOME}/Code/GPUCache`<br>`${XDG_CONFIG_HOME}/Code/logs`<br>`${HOME}/.config/Code/Cache`<br>`${HOME}/.config/Code/CachedData`<br>`${HOME}/.config/Code/CachedExtensionVSIXs`<br>`${HOME}/.config/Code/GPUCache`<br>`${HOME}/.config/Code/logs`<br>`${HOME}/Library/Application Support/Code/Cache`<br>`${HOME}/Library/Application Support/Code/CachedData`<br>`${HOME}/Library/Application Support/Code/CachedExtensionVSIXs`<br>`${HOME}/Library/Application Support/Code/GPUCache`<br>`${HOME}/Library/Application Support/Code/logs`<br>`%APPDATA%\Code\Cache`<br>`%APPDATA%\Code\CachedData`<br>`%APPDATA%\Code\CachedExtensionVSIXs`<br>`%APPDATA%\Code\GPUCache`<br>`%APPDATA%\Code\logs` | `safe` | `user` | Quarantine | `common-editors-ide` |
+| `common.editor.zed-cache` | Zed Editor Cache and Logs | linux, mac_os | `${XDG_CACHE_HOME}/zed`<br>`${HOME}/.cache/zed`<br>`${HOME}/.local/share/zed/logs`<br>`${HOME}/Library/Caches/dev.zed.Zed`<br>`${HOME}/Library/Logs/Zed` | `safe` | `user` | Quarantine | `common-editors-ide` |
+
+## Package Managers & Developer Toolchains (22)
+
+| Rule ID | Title | Target OS / Distro / ABI | Paths | Risk | Privilege | Mode (Quarantine / Advisory) | Pack |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `android.termux.apt-archives` | Termux APT Downloaded Package Archives | android (abi: bionic) | `${TERMUX_PREFIX}/var/cache/apt/archives` | `safe` | `scoped_sandbox` | Quarantine | `android-termux` |
+| `common.cargo.git-db` | Cargo Git Dependency Cache | linux, mac_os, android, windows_native, windows_wsl | `${HOME}/.cargo/git/db`<br>`${HOME}/.cargo/git/checkouts` | `moderate` | `user` | Quarantine | `common-dev-caches` |
+| `common.cargo.registry-cache` | Cargo Registry Source and Crate Cache | linux, mac_os, android, windows_native, windows_wsl | `${HOME}/.cargo/registry/cache`<br>`${HOME}/.cargo/registry/src` | `safe` | `user` | Quarantine | `common-dev-caches` |
+| `common.cargo.target-advisory` | Cargo Workspace Target Directory Cleanup Advisory | linux, mac_os, android, windows_native, windows_wsl | `${HOME}/projects/*/target`<br>`${HOME}/src/*/target` | `moderate` | `user` | Advisory | `common-dev-caches` |
+| `common.npm.cache` | npm Content-Addressable Cache and Logs | linux, mac_os, android, windows_native, windows_wsl | `${HOME}/.npm/_cacache`<br>`${HOME}/.npm/_logs`<br>`%LOCALAPPDATA%\npm-cache\_cacache`<br>`%LOCALAPPDATA%\npm-cache\_logs` | `safe` | `user` | Quarantine | `common-dev-caches` |
+| `common.pip.cache` | Python pip HTTP and Wheel Cache | linux, mac_os, android, windows_native, windows_wsl | `${XDG_CACHE_HOME}/pip`<br>`${HOME}/.cache/pip`<br>`${HOME}/Library/Caches/pip`<br>`%LOCALAPPDATA%\pip\Cache` | `safe` | `user` | Quarantine | `common-dev-caches` |
+| `common.pnpm.store-cache` | pnpm Global Cache and Metadata | linux, mac_os, android, windows_native, windows_wsl | `${XDG_CACHE_HOME}/pnpm`<br>`${HOME}/.cache/pnpm`<br>`${HOME}/Library/Caches/pnpm`<br>`%LOCALAPPDATA%\pnpm-cache` | `moderate` | `user` | Quarantine | `common-dev-caches` |
+| `common.uv.cache` | uv Python Package and Archive Cache | linux, mac_os, android, windows_native, windows_wsl | `${XDG_CACHE_HOME}/uv`<br>`${HOME}/.cache/uv`<br>`${HOME}/Library/Caches/uv`<br>`%LOCALAPPDATA%\uv\cache` | `safe` | `user` | Quarantine | `common-dev-caches` |
+| `linux.alpine.apk-cache` | APK Package Index and Archive Cache | linux (distro: alpine; abi: musl) | `/var/cache/apk` | `safe` | `root` | Quarantine | `linux-alpine-musl` |
+| `linux.arch.pacman-cache` | Pacman Package Cache | linux (distro: arch; abi: gnu) | `/var/cache/pacman/pkg` | `moderate` | `root` | Quarantine | `linux-arch` |
+| `linux.arch.paru-cache` | paru AUR Clone and Build Cache | linux (distro: arch; abi: gnu) | `${XDG_CACHE_HOME}/paru/clone`<br>`${HOME}/.cache/paru/clone` | `safe` | `user` | Quarantine | `linux-arch` |
+| `linux.arch.yay-cache` | yay AUR Build and Clone Cache | linux (distro: arch; abi: gnu) | `${XDG_CACHE_HOME}/yay`<br>`${HOME}/.cache/yay` | `safe` | `user` | Quarantine | `linux-arch` |
+| `linux.debian.apt-archives` | APT Downloaded Package Archives | linux (distro: debian, ubuntu; abi: gnu) | `/var/cache/apt/archives` | `safe` | `root` | Quarantine | `linux-debian-ubuntu` |
+| `linux.fedora.dnf-cache` | DNF / libdnf5 Package and Metadata Cache | linux (distro: fedora, rhel, centos, rocky, almalinux; abi: gnu) | `/var/cache/dnf`<br>`/var/cache/libdnf5` | `safe` | `root` | Quarantine | `linux-fedora-rhel` |
+| `linux.fedora.rpm-ostree-advisory` | rpm-ostree Metadata and Deployment Cleanup Advisory | linux (distro: fedora, rhel; abi: gnu) | `/var/cache/rpm-ostree` | `caution` | `root` | Advisory | `linux-fedora-rhel` |
+| `linux.flatpak.unused-runtimes-advisory` | Flatpak Unused Runtimes Cleanup Advisory | linux | `/var/lib/flatpak/repo` | `caution` | `user` | Advisory | `linux-flatpak-snap` |
+| `macos.homebrew.cache` | Homebrew Formula and Cask Download Cache | mac_os (abi: system) | `${HOME}/Library/Caches/Homebrew` | `safe` | `user` | Quarantine | `macos-system-dev` |
+| `macos.xcode.derived-data` | Xcode DerivedData Build Artifacts | mac_os (abi: system) | `${HOME}/Library/Developer/Xcode/DerivedData` | `moderate` | `user` | Quarantine | `macos-system-dev` |
+| `macos.xcode.device-support-advisory` | Xcode iOS DeviceSupport Symbols Advisory | mac_os (abi: system) | `${HOME}/Library/Developer/Xcode/iOS DeviceSupport` | `caution` | `user` | Advisory | `macos-system-dev` |
+| `windows.native.nuget-cache` | NuGet HTTP and Plugin Cache | windows_native (abi: msvc) | `%LOCALAPPDATA%\NuGet\v3-cache`<br>`%LOCALAPPDATA%\NuGet\plugins-cache` | `safe` | `user` | Quarantine | `windows-native` |
+| `windows.native.windows-update-cache` | Windows Update Download Cache Advisory | windows_native (abi: msvc) | `%SystemRoot%\SoftwareDistribution\Download` | `caution` | `elevated` | Advisory | `windows-native` |
+| `windows.wsl.apt-archives` | WSL Guest APT Package Archives | windows_wsl (distro: debian, ubuntu; abi: gnu) | `/var/cache/apt/archives` | `safe` | `root` | Quarantine | `windows-wsl-guest` |
+
+## Containers, Virtualization & Cloud Tooling (3)
+
+| Rule ID | Title | Target OS / Distro / ABI | Paths | Risk | Privilege | Mode (Quarantine / Advisory) | Pack |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `linux.server.docker-overlay-advisory` | Docker BuildKit Cache Advisory | linux | `/var/lib/docker/buildkit` | `caution` | `root` | Advisory | `linux-server-containers` |
+| `linux.server.podman-storage-advisory` | Rootless Podman Overlay Image Storage Advisory | linux | `${HOME}/.local/share/containers/storage/overlay-images` | `caution` | `user` | Advisory | `linux-server-containers` |
+| `windows.wsl.vhd-compact` | WSL2 ext4.vhdx Host Compaction Advisory | windows_wsl, windows_native | `%LOCALAPPDATA%\Packages\*\LocalState\ext4.vhdx` | `caution` | `elevated` | Advisory | `windows-wsl-guest` |
+
+## Operating System Temp, Caches & Logs (21)
+
+| Rule ID | Title | Target OS / Distro / ABI | Paths | Risk | Privilege | Mode (Quarantine / Advisory) | Pack |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `android.termux.tmp` | Termux Sandbox Temporary Files | android (abi: bionic) | `${TERMUX_PREFIX}/tmp` | `safe` | `scoped_sandbox` | Quarantine | `android-termux` |
+| `android.termux.user-cache` | Termux User Cache Directory | android (abi: bionic) | `${HOME}/.cache` | `safe` | `scoped_sandbox` | Quarantine | `android-termux` |
+| `linux.alpine.openrc-rotated-logs` | Alpine OpenRC Rotated Service Logs | linux (distro: alpine; abi: musl) | `/var/log/messages.*`<br>`/var/log/apk.log.*` | `moderate` | `root` | Quarantine | `linux-alpine-musl` |
+| `linux.alpine.user-cache` | Alpine User Fontconfig and Thumbnail Caches | linux (distro: alpine; abi: musl) | `${XDG_CACHE_HOME}/fontconfig`<br>`${HOME}/.cache/fontconfig`<br>`${XDG_CACHE_HOME}/thumbnails`<br>`${HOME}/.cache/thumbnails` | `safe` | `user` | Quarantine | `linux-alpine-musl` |
+| `linux.debian.rotated-logs` | APT Rotated History Logs | linux (distro: debian, ubuntu; abi: gnu) | `/var/log/apt`<br>`/var/log/unattended-upgrades` | `moderate` | `root` | Quarantine | `linux-debian-ubuntu` |
+| `linux.debian.systemd-journal-advisory` | Systemd Journal Vacuum Advisory | linux (distro: debian, ubuntu; abi: gnu) | `/var/log/journal` | `caution` | `root` | Advisory | `linux-debian-ubuntu` |
+| `linux.debian.user-thumbnails` | Desktop User Thumbnail Cache | linux (distro: debian, ubuntu; abi: gnu) | `${XDG_CACHE_HOME}/thumbnails`<br>`${HOME}/.cache/thumbnails` | `safe` | `user` | Quarantine | `linux-debian-ubuntu` |
+| `linux.debian.user-trash` | Freedesktop User Trash Bin (Aged 30+ Days) | linux (distro: debian, ubuntu; abi: gnu) | `${HOME}/.local/share/Trash/files`<br>`${HOME}/.local/share/Trash/info` | `moderate` | `user` | Quarantine | `linux-debian-ubuntu` |
+| `linux.fedora.silverblue-user-cache` | Immutable-Safe User Thumbnails and Mesa Shader Cache | linux (distro: fedora, rhel, centos, rocky, almalinux; abi: gnu) | `${XDG_CACHE_HOME}/thumbnails`<br>`${HOME}/.cache/thumbnails`<br>`${XDG_CACHE_HOME}/mesa_shader_cache`<br>`${HOME}/.cache/mesa_shader_cache` | `safe` | `user` | Quarantine | `linux-fedora-rhel` |
+| `linux.fedora.user-flatpak-cache` | User Flatpak Application Cache | linux (distro: fedora, rhel, centos, rocky, almalinux; abi: gnu) | `${HOME}/.var/app/*/cache` | `safe` | `user` | Quarantine | `linux-fedora-rhel` |
+| `linux.flatpak.app-caches` | Flatpak Per-Application User Caches | linux | `${HOME}/.var/app/*/cache` | `safe` | `user` | Quarantine | `linux-flatpak-snap` |
+| `linux.server.systemd-journal-advisory` | Systemd Journal Vacuum Advisory | linux | `/var/log/journal` | `caution` | `root` | Advisory | `linux-server-containers` |
+| `linux.server.var-log-old` | Aged APT and Installer Logs | linux | `/var/log/apt`<br>`/var/log/installer` | `moderate` | `root` | Quarantine | `linux-server-containers` |
+| `linux.server.var-tmp` | Linux Persistent Temporary Files (/var/tmp) | linux | `/var/tmp` | `safe` | `user` | Quarantine | `linux-server-containers` |
+| `linux.snap.user-cache` | Snap Per-Revision User Application Caches | linux | `${HOME}/snap/*/*/.cache` | `moderate` | `user` | Quarantine | `linux-flatpak-snap` |
+| `macos.user.library-caches` | macOS Non-TCC Developer and Application Caches | mac_os (abi: system) | `${HOME}/Library/Caches/org.swift.swiftpm`<br>`${HOME}/Library/Caches/CocoaPods`<br>`${HOME}/Library/Caches/com.apple.dt.Xcode`<br>`${HOME}/Library/Caches/clang`<br>`${HOME}/Library/Caches/typescript` | `moderate` | `user` | Quarantine | `macos-system-dev` |
+| `macos.user.logs` | macOS User Homebrew and Diagnostic Report Logs | mac_os (abi: system) | `${HOME}/Library/Logs/Homebrew`<br>`${HOME}/Library/Logs/DiagnosticReports` | `safe` | `user` | Quarantine | `macos-system-dev` |
+| `windows.native.crash-dumps` | Windows User-Mode Application Crash Dumps | windows_native (abi: msvc) | `%LOCALAPPDATA%\CrashDumps` | `moderate` | `user` | Quarantine | `windows-native` |
+| `windows.native.user-temp` | Windows User Temporary Files | windows_native (abi: msvc) | `%TEMP%`<br>`%LOCALAPPDATA%\Temp` | `safe` | `user` | Quarantine | `windows-native` |
+| `windows.wsl.guest-tmp` | WSL Guest Linux Temporary Directories | windows_wsl | `/tmp`<br>`/var/tmp` | `safe` | `user` | Quarantine | `windows-wsl-guest` |
+| `windows.wsl.guest-user-cache` | WSL Guest User Thumbnail and Pip Caches | windows_wsl | `${XDG_CACHE_HOME}/thumbnails`<br>`${HOME}/.cache/thumbnails`<br>`${XDG_CACHE_HOME}/pip`<br>`${HOME}/.cache/pip` | `safe` | `user` | Quarantine | `windows-wsl-guest` |
+

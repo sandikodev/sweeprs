@@ -1,0 +1,21 @@
+# Rust build artifacts
+/target/
+target/
+**/*.rs.bk
+
+# sweeprs local quarantine staging
+.sweeprs-quarantine/
+
+# Editor / OS junk
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# Profiling / debug symbols
+*.pdb
+*.profraw
+*.profdata

@@ -1,0 +1,229 @@
+[pack]
+id = "common-browsers"
+title = "Common Browser Cache Cleanup Rules"
+description = "Cross-platform browser HTTP, shader, and compiled code cache cleanup rules (Google Chrome, Chromium, Mozilla Firefox, Microsoft Edge, Brave) targeting cache subdirectories only while strictly protecting cookies, saved logins, history, bookmarks, preferences, extensions, and SQLite databases."
+version = "0.1.0"
+schema_version = 1
+license = "MIT OR Apache-2.0"
+maintainers = ["sweeprs-maintainers"]
+
+[[rules]]
+id = "common.browser.chrome-cache"
+title = "Google Chrome Browser Cache"
+description = "Cached HTTP assets, compiled JS/WASM code caches, and GPU shader caches stored under Google Chrome cache subdirectories. Excludes cookies, login data, history, bookmarks, preferences, extensions, and SQLite databases."
+target_ids = ["linux", "mac_os", "windows_native", "windows_wsl"]
+family_tags = []
+abi_allowlist = []
+requires_privilege = "user"
+sandbox_compatible = true
+risk_tier = "moderate"
+target_kind = "browser_cache"
+paths = [
+  "${XDG_CACHE_HOME}/google-chrome/*/Cache",
+  "${XDG_CACHE_HOME}/google-chrome/*/Code Cache",
+  "${XDG_CACHE_HOME}/google-chrome/*/GPUCache",
+  "${HOME}/.cache/google-chrome/*/Cache",
+  "${HOME}/.cache/google-chrome/*/Code Cache",
+  "${HOME}/.cache/google-chrome/*/GPUCache",
+  "${HOME}/Library/Caches/Google/Chrome/*/Cache",
+  "${HOME}/Library/Caches/Google/Chrome/*/Code Cache",
+  "${HOME}/Library/Caches/Google/Chrome/*/GPUCache",
+  "%LOCALAPPDATA%\\Google\\Chrome\\User Data\\*\\Cache",
+  "%LOCALAPPDATA%\\Google\\Chrome\\User Data\\*\\Code Cache",
+  "%LOCALAPPDATA%\\Google\\Chrome\\User Data\\*\\GPUCache",
+]
+exclude_globs = [
+  "*Cookies*",
+  "*Login*",
+  "*History*",
+  "*Bookmarks*",
+  "*Preferences*",
+  "*Extensions*",
+  "*.sqlite*",
+  "*.db*",
+  "*.lock",
+  "*.lck",
+  "*.pid",
+  "*.sock",
+]
+min_age_hours = 48
+reversible = true
+advisory_only = false
+maintainers = ["sweeprs-maintainers"]
+verification_notes = "Starter baseline rule — pending CI container/VM conformance verification across target environments (targets Chrome cache subdirectories only while excluding cookies, logins, history, bookmarks, preferences, extensions, SQLite/DB files, and locks)."
+
+[[rules]]
+id = "common.browser.chromium-cache"
+title = "Chromium Browser Cache"
+description = "Cached HTTP assets, compiled JS/WASM code caches, and GPU shader caches stored under Chromium cache subdirectories. Excludes cookies, login data, history, bookmarks, preferences, extensions, and SQLite databases."
+target_ids = ["linux", "mac_os", "windows_native", "windows_wsl"]
+family_tags = []
+abi_allowlist = []
+requires_privilege = "user"
+sandbox_compatible = true
+risk_tier = "moderate"
+target_kind = "browser_cache"
+paths = [
+  "${XDG_CACHE_HOME}/chromium/*/Cache",
+  "${XDG_CACHE_HOME}/chromium/*/Code Cache",
+  "${XDG_CACHE_HOME}/chromium/*/GPUCache",
+  "${HOME}/.cache/chromium/*/Cache",
+  "${HOME}/.cache/chromium/*/Code Cache",
+  "${HOME}/.cache/chromium/*/GPUCache",
+  "${HOME}/Library/Caches/Chromium/*/Cache",
+  "${HOME}/Library/Caches/Chromium/*/Code Cache",
+  "${HOME}/Library/Caches/Chromium/*/GPUCache",
+  "%LOCALAPPDATA%\\Chromium\\User Data\\*\\Cache",
+  "%LOCALAPPDATA%\\Chromium\\User Data\\*\\Code Cache",
+  "%LOCALAPPDATA%\\Chromium\\User Data\\*\\GPUCache",
+]
+exclude_globs = [
+  "*Cookies*",
+  "*Login*",
+  "*History*",
+  "*Bookmarks*",
+  "*Preferences*",
+  "*Extensions*",
+  "*.sqlite*",
+  "*.db*",
+  "*.lock",
+  "*.lck",
+  "*.pid",
+  "*.sock",
+]
+min_age_hours = 48
+reversible = true
+advisory_only = false
+maintainers = ["sweeprs-maintainers"]
+verification_notes = "Starter baseline rule — pending CI container/VM conformance verification across target environments (targets Chromium cache subdirectories only while excluding cookies, logins, history, bookmarks, preferences, extensions, SQLite/DB files, and locks)."
+
+[[rules]]
+id = "common.browser.firefox-cache"
+title = "Mozilla Firefox Browser Cache"
+description = "Disk cache entries (cache2/entries) and startup bytecode caches stored under Mozilla Firefox profile cache directories. Leaves Firefox profile databases (cookies, places, logins, bookmarks, extensions) untouched."
+target_ids = ["linux", "mac_os", "windows_native", "windows_wsl"]
+family_tags = []
+abi_allowlist = []
+requires_privilege = "user"
+sandbox_compatible = true
+risk_tier = "moderate"
+target_kind = "browser_cache"
+paths = [
+  "${XDG_CACHE_HOME}/mozilla/firefox/*/cache2/entries",
+  "${XDG_CACHE_HOME}/mozilla/firefox/*/startupCache",
+  "${HOME}/.cache/mozilla/firefox/*/cache2/entries",
+  "${HOME}/.cache/mozilla/firefox/*/startupCache",
+  "${HOME}/Library/Caches/Firefox/Profiles/*/cache2/entries",
+  "${HOME}/Library/Caches/Firefox/Profiles/*/startupCache",
+  "%LOCALAPPDATA%\\Mozilla\\Firefox\\Profiles\\*\\cache2\\entries",
+  "%LOCALAPPDATA%\\Mozilla\\Firefox\\Profiles\\*\\startupCache",
+]
+exclude_globs = [
+  "*Cookies*",
+  "*Login*",
+  "*History*",
+  "*Bookmarks*",
+  "*Preferences*",
+  "*Extensions*",
+  "*.sqlite*",
+  "*.db*",
+  "*.lock",
+  "*.lck",
+  "*.pid",
+  "*.sock",
+]
+min_age_hours = 48
+reversible = true
+advisory_only = false
+maintainers = ["sweeprs-maintainers"]
+verification_notes = "Starter baseline rule — pending CI container/VM conformance verification across target environments (targets Firefox cache2/entries and startupCache only while excluding cookies, logins, history, bookmarks, preferences, extensions, SQLite/DB files, and locks)."
+
+[[rules]]
+id = "common.browser.edge-cache"
+title = "Microsoft Edge Browser Cache"
+description = "Cached HTTP assets, compiled JS/WASM code caches, and GPU shader caches stored under Microsoft Edge cache subdirectories. Excludes cookies, login data, history, bookmarks, preferences, extensions, and SQLite databases."
+target_ids = ["linux", "mac_os", "windows_native", "windows_wsl"]
+family_tags = []
+abi_allowlist = []
+requires_privilege = "user"
+sandbox_compatible = true
+risk_tier = "moderate"
+target_kind = "browser_cache"
+paths = [
+  "${XDG_CACHE_HOME}/microsoft-edge/*/Cache",
+  "${XDG_CACHE_HOME}/microsoft-edge/*/Code Cache",
+  "${XDG_CACHE_HOME}/microsoft-edge/*/GPUCache",
+  "${HOME}/.cache/microsoft-edge/*/Cache",
+  "${HOME}/.cache/microsoft-edge/*/Code Cache",
+  "${HOME}/.cache/microsoft-edge/*/GPUCache",
+  "${HOME}/Library/Caches/Microsoft Edge/*/Cache",
+  "${HOME}/Library/Caches/Microsoft Edge/*/Code Cache",
+  "${HOME}/Library/Caches/Microsoft Edge/*/GPUCache",
+  "%LOCALAPPDATA%\\Microsoft\\Edge\\User Data\\*\\Cache",
+  "%LOCALAPPDATA%\\Microsoft\\Edge\\User Data\\*\\Code Cache",
+  "%LOCALAPPDATA%\\Microsoft\\Edge\\User Data\\*\\GPUCache",
+]
+exclude_globs = [
+  "*Cookies*",
+  "*Login*",
+  "*History*",
+  "*Bookmarks*",
+  "*Preferences*",
+  "*Extensions*",
+  "*.sqlite*",
+  "*.db*",
+  "*.lock",
+  "*.lck",
+  "*.pid",
+  "*.sock",
+]
+min_age_hours = 48
+reversible = true
+advisory_only = false
+maintainers = ["sweeprs-maintainers"]
+verification_notes = "Starter baseline rule — pending CI container/VM conformance verification across target environments (targets Edge cache subdirectories only while excluding cookies, logins, history, bookmarks, preferences, extensions, SQLite/DB files, and locks)."
+
+[[rules]]
+id = "common.browser.brave-cache"
+title = "Brave Browser Cache"
+description = "Cached HTTP assets, compiled JS/WASM code caches, and GPU shader caches stored under Brave Browser cache subdirectories. Excludes cookies, login data, history, bookmarks, preferences, extensions, and SQLite databases."
+target_ids = ["linux", "mac_os", "windows_native", "windows_wsl"]
+family_tags = []
+abi_allowlist = []
+requires_privilege = "user"
+sandbox_compatible = true
+risk_tier = "moderate"
+target_kind = "browser_cache"
+paths = [
+  "${XDG_CACHE_HOME}/BraveSoftware/Brave-Browser/*/Cache",
+  "${XDG_CACHE_HOME}/BraveSoftware/Brave-Browser/*/Code Cache",
+  "${XDG_CACHE_HOME}/BraveSoftware/Brave-Browser/*/GPUCache",
+  "${HOME}/.cache/BraveSoftware/Brave-Browser/*/Cache",
+  "${HOME}/.cache/BraveSoftware/Brave-Browser/*/Code Cache",
+  "${HOME}/.cache/BraveSoftware/Brave-Browser/*/GPUCache",
+  "${HOME}/Library/Caches/BraveSoftware/Brave-Browser/*/Cache",
+  "${HOME}/Library/Caches/BraveSoftware/Brave-Browser/*/Code Cache",
+  "${HOME}/Library/Caches/BraveSoftware/Brave-Browser/*/GPUCache",
+  "%LOCALAPPDATA%\\BraveSoftware\\Brave-Browser\\User Data\\*\\Cache",
+  "%LOCALAPPDATA%\\BraveSoftware\\Brave-Browser\\User Data\\*\\Code Cache",
+  "%LOCALAPPDATA%\\BraveSoftware\\Brave-Browser\\User Data\\*\\GPUCache",
+]
+exclude_globs = [
+  "*Cookies*",
+  "*Login*",
+  "*History*",
+  "*Bookmarks*",
+  "*Preferences*",
+  "*Extensions*",
+  "*.sqlite*",
+  "*.db*",
+  "*.lock",
+  "*.lck",
+  "*.pid",
+  "*.sock",
+]
+min_age_hours = 48
+reversible = true
+advisory_only = false
+maintainers = ["sweeprs-maintainers"]
+verification_notes = "Starter baseline rule — pending CI container/VM conformance verification across target environments (targets Brave cache subdirectories only while excluding cookies, logins, history, bookmarks, preferences, extensions, SQLite/DB files, and locks)."

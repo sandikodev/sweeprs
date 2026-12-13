@@ -1,0 +1,96 @@
+[pack]
+id = "windows-wsl-guest"
+title = "Windows WSL Isolated Guest Cleanup Rules"
+description = "Cleanup rules for Linux distributions running inside WSL1/WSL2 (WslIsolatedGuest). Strictly confines mutations inside the Linux guest rootfs without touching /mnt/<drive> and surfaces host-side ext4.vhdx compaction as advisory_only."
+version = "0.1.0"
+schema_version = 1
+license = "MIT OR Apache-2.0"
+maintainers = ["sweeprs-maintainers"]
+
+[[rules]]
+id = "windows.wsl.guest-tmp"
+title = "WSL Guest Linux Temporary Directories"
+description = "Aged temporary files inside /tmp and /var/tmp of the isolated WSL guest. Strictly preserves WSLg sockets, X11/ICE sockets, lockfiles, and PID files."
+platforms = ["windows_wsl"]
+distro_families = []
+libc_allowlist = []
+requires_privilege = "user"
+sandbox_compatible = true
+risk_tier = "safe"
+target_kind = "temp"
+paths = ["/tmp", "/var/tmp"]
+exclude_globs = [
+  "*.lock",
+  "*.pid",
+  "*.sock",
+  ".X11-unix/**",
+  ".XIM-unix/**",
+  ".ICE-unix/**",
+  "wslg/**",
+]
+min_age_hours = 48
+reversible = true
+advisory_only = false
+maintainers = ["sweeprs-maintainers"]
+verification_notes = "Starter baseline rule — pending CI container/VM conformance verification on target WSL guest environment (designed to preserve X11/ICE/WSLg sockets while staging aged temp files)."
+
+[[rules]]
+id = "windows.wsl.apt-archives"
+title = "WSL Guest APT Package Archives"
+description = "Cached .deb package archives in /var/cache/apt/archives inside Debian/Ubuntu WSL guests. Frees space inside the guest ext4 filesystem; see windows.wsl.vhd-compact to reclaim host disk space."
+platforms = ["windows_wsl"]
+distro_families = ["debian", "ubuntu"]
+libc_allowlist = ["gnu"]
+requires_privilege = "root"
+sandbox_compatible = true
+risk_tier = "safe"
+target_kind = "package_cache"
+paths = ["/var/cache/apt/archives"]
+exclude_globs = ["lock", "partial/**", "*.lock"]
+min_age_hours = 24
+reversible = true
+advisory_only = false
+maintainers = ["sweeprs-maintainers"]
+verification_notes = "Starter baseline rule — pending CI container/VM conformance verification on target Debian/Ubuntu WSL guest environment (designed to preserve apt lock and partial/ inside guest rootfs)."
+
+[[rules]]
+id = "windows.wsl.guest-user-cache"
+title = "WSL Guest User Thumbnail and Pip Caches"
+description = "Common user-level caches inside the WSL guest home/XDG cache directory. Strictly isolated inside the Linux guest rootfs."
+platforms = ["windows_wsl"]
+distro_families = []
+libc_allowlist = []
+requires_privilege = "user"
+sandbox_compatible = true
+risk_tier = "safe"
+target_kind = "cache"
+paths = [
+  "${XDG_CACHE_HOME}/thumbnails",
+  "${HOME}/.cache/thumbnails",
+  "${XDG_CACHE_HOME}/pip",
+  "${HOME}/.cache/pip",
+]
+exclude_globs = ["*.lock", "*.tmp", "selfcheck/**"]
+min_age_hours = 168
+reversible = true
+advisory_only = false
+maintainers = ["sweeprs-maintainers"]
+verification_notes = "Starter baseline rule — pending CI container/VM conformance verification on target WSL guest environment (designed to quarantine user caches inside guest rootfs)."
+
+[[rules]]
+id = "windows.wsl.vhd-compact"
+title = "WSL2 ext4.vhdx Host Compaction Advisory"
+description = "Deleting files inside a WSL2 Linux guest frees ext4 blocks but does not shrink the Windows host ext4.vhdx virtual disk automatically. From an Administrator Windows PowerShell after saving work, run 'wsl --shutdown', confirm no instances are running with 'wsl --list --running', and compact the distro's ext4.vhdx via 'Optimize-VHD -Path <vhdx> -Mode Full' (or diskpart 'compact vdisk'). Never run from inside an active WSL guest."
+platforms = ["windows_wsl", "windows_native"]
+distro_families = []
+libc_allowlist = []
+requires_privilege = "elevated"
+sandbox_compatible = false
+risk_tier = "caution"
+target_kind = "maintenance_advisory"
+paths = ["%LOCALAPPDATA%\\Packages\\*\\LocalState\\ext4.vhdx"]
+exclude_globs = ["*.vhdx.tmp", "*.lock"]
+reversible = true
+advisory_only = true
+maintainers = ["sweeprs-maintainers"]
+verification_notes = "Starter baseline rule — pending CI/VM conformance verification on Windows host + WSL2 (advisory_only=true; surfaces manual compaction guidance without touching live VHDX files)."

@@ -1,0 +1,74 @@
+[pack]
+id = "android-termux"
+title = "Android Termux Sandbox Cleanup Rules"
+description = "Cleanup rules strictly scoped to the unprivileged Android Termux sandbox ($PREFIX and $HOME on Bionic libc). Never crosses into /system, /data/data/<other-app>, or rooted device trees."
+version = "0.1.0"
+schema_version = 1
+license = "MIT OR Apache-2.0"
+maintainers = ["sweeprs-maintainers"]
+
+[[rules]]
+id = "android.termux.apt-archives"
+title = "Termux APT Downloaded Package Archives"
+description = "Cached .deb package files stored inside the Termux sandbox at $PREFIX/var/cache/apt/archives. Safe to remove; pkg/apt re-downloads archives if needed."
+platforms = ["android"]
+distro_families = []
+libc_allowlist = ["bionic"]
+requires_privilege = "scoped_sandbox"
+sandbox_compatible = true
+risk_tier = "safe"
+target_kind = "package_cache"
+paths = ["${TERMUX_PREFIX}/var/cache/apt/archives"]
+exclude_globs = ["lock", "partial/**", "*.lock"]
+min_age_hours = 24
+reversible = true
+advisory_only = false
+maintainers = ["sweeprs-maintainers"]
+verification_notes = "Starter baseline rule — pending CI/device conformance verification on target Android Termux sandbox (designed to preserve lock and partial/ inside $PREFIX)."
+
+[[rules]]
+id = "android.termux.tmp"
+title = "Termux Sandbox Temporary Files"
+description = "Aged temporary files inside $PREFIX/tmp within the Termux sandbox. Excludes active agent sockets, PID files, and lockfiles."
+platforms = ["android"]
+distro_families = []
+libc_allowlist = ["bionic"]
+requires_privilege = "scoped_sandbox"
+sandbox_compatible = true
+risk_tier = "safe"
+target_kind = "temp"
+paths = ["${TERMUX_PREFIX}/tmp"]
+exclude_globs = ["*.lock", "*.pid", "*.sock", "ssh-*", "gpg-agent*"]
+min_age_hours = 48
+reversible = true
+advisory_only = false
+maintainers = ["sweeprs-maintainers"]
+verification_notes = "Starter baseline rule — pending CI/device conformance verification on target Android Termux sandbox (designed to preserve ssh/gpg sockets and lockfiles under $PREFIX/tmp)."
+
+[[rules]]
+id = "android.termux.user-cache"
+title = "Termux User Cache Directory"
+description = "User application and toolchain caches under $HOME/.cache inside the Termux sandbox. Excludes active locks, sockets, SQLite databases, and shell/editor state."
+platforms = ["android"]
+distro_families = []
+libc_allowlist = ["bionic"]
+requires_privilege = "scoped_sandbox"
+sandbox_compatible = true
+risk_tier = "safe"
+target_kind = "cache"
+paths = ["${HOME}/.cache"]
+exclude_globs = [
+  "*.lock",
+  "*.pid",
+  "*.sock",
+  "*.db",
+  "*.sqlite",
+  "pip/selfcheck/**",
+  "nvim/**",
+  "zsh/**",
+]
+min_age_hours = 168
+reversible = true
+advisory_only = false
+maintainers = ["sweeprs-maintainers"]
+verification_notes = "Starter baseline rule — pending CI/device conformance verification on target Android Termux sandbox (designed to preserve lockfiles, DBs, and editor/shell caches under $HOME/.cache)."

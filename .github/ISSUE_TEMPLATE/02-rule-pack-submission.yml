@@ -1,0 +1,106 @@
+name: Rule Pack or Rule Entry Submission
+description: Propose a new declarative TOML cleanup rule or maintenance advisory under rules/**/*.toml.
+title: "[Rule]: "
+labels: ["rules", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Declarative rules (`rules/**/*.toml`) are validated against `schemas/rule.schema.json` and `sweeprs_rules::RuleValidator`.
+        Please read `docs/RULE_AUTHORING_AND_GOVERNANCE.md` and `skills/sweeprs-rule-authoring/SKILL.md` before submitting.
+
+  - type: dropdown
+    id: pack
+    attributes:
+      label: Target Rule Pack
+      options:
+        - "rules/common/dev-caches.toml"
+        - "rules/common/browsers.toml"
+        - "rules/linux/debian-ubuntu.toml"
+        - "rules/linux/arch.toml"
+        - "rules/linux/fedora-rhel.toml"
+        - "rules/linux/alpine-musl.toml"
+        - "rules/linux/server-containers.toml"
+        - "rules/macos/system-dev.toml"
+        - "rules/android/termux.toml"
+        - "rules/windows/native.toml"
+        - "rules/windows/wsl-guest.toml"
+        - "New pack under rules/ (explain below)"
+    validations:
+      required: true
+
+  - type: input
+    id: rule_id
+    attributes:
+      label: Proposed Rule ID
+      description: Hierarchical lowercase ID (`^[a-z0-9]+([._-][a-z0-9]+)*$`, 3-96 chars).
+      placeholder: e.g., common.dev.yarn-berry-cache
+    validations:
+      required: true
+
+  - type: dropdown
+    id: risk_tier
+    attributes:
+      label: Proposed RiskTier
+      description: When in doubt, choose one tier higher (more conservative).
+      options:
+        - "safe (ephemeral, auto-regenerated, reversible = true mandatory)"
+        - "moderate (reconstructible build artifacts/logs, noticeable rebuild cost)"
+        - "caution (elevated/root caches, session convenience state, or advisories)"
+        - "destructive (irreversible or high blast radius — strongly prefer advisory_only = true)"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: target_kind
+    attributes:
+      label: TargetKind
+      options:
+        - "cache"
+        - "temp"
+        - "log"
+        - "build_artifact"
+        - "package_cache"
+        - "browser_cache"
+        - "container_artifact"
+        - "maintenance_advisory"
+        - "orphan_data"
+    validations:
+      required: true
+
+  - type: textarea
+    id: paths_and_globs
+    attributes:
+      label: Target Paths, `exclude_globs`, and `min_age_hours`
+      description: Specify exact scoped paths (no root/home wildcards or shell syntax) and mandatory `exclude_globs` protecting lockfiles, sockets, databases, or credentials.
+      placeholder: |
+        target_ids = ["linux", "mac_os"]
+        paths = ["${XDG_CACHE_HOME}/example-tool", "${HOME}/.cache/example-tool"]
+        exclude_globs = ["*.lock", "*.pid", "*.sock"]
+        min_age_hours = 168
+        advisory_only = false
+    validations:
+      required: true
+
+  - type: textarea
+    id: verification_notes
+    attributes:
+      label: Honest Verification Notes & Application Recovery Check
+      description: Record the exact container/VM/OS image, tool version, and scan -> quarantine -> restore -> app-restart check performed (or state clearly if starter/pending live target verification).
+      placeholder: Tested in debian:bookworm-slim with tool vX.Y; owning tool restarted cleanly after quarantine.
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: safety_checks
+    attributes:
+      label: Rule Safety Checklist
+      options:
+        - label: Uses canonical vendor-free schema fields (`target_ids`, `family_tags`, `abi_allowlist`, `maintenance_advisory`).
+          required: true
+        - label: Contains zero embedded shell commands (`$(...)`, backticks, `&&`, `||`, `; `, `| `).
+          required: true
+        - label: Respects platform boundaries (no macOS TCC paths, no immutable `/usr`/`/ostree`/`/nix/store`, no WSL `/mnt/*`, no root/home wildcards).
+          required: true
+        - label: External CLI maintenance actions (e.g., `journalctl`, `docker prune`, `Optimize-VHD`) are marked `advisory_only = true`.
+          required: true

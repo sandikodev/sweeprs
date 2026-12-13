@@ -1,0 +1,16 @@
+# STARTER TEMPLATE — systemd timer for daily quarantine TTL pruning
+# Install alongside `sweeprs-prune.service` and enable via:
+#   systemctl enable --now sweeprs-prune.timer
+
+[Unit]
+Description=Daily timer to prune expired sweeprs quarantine entries
+Documentation=https://github.com/sweeprs/sweeprs/blob/main/docs/DISTRIBUTION_AND_PACKAGING.md
+
+[Timer]
+OnCalendar=daily
+RandomizedDelaySec=1h
+Persistent=true
+Unit=sweeprs-prune.service
+
+[Install]
+WantedBy=timers.target

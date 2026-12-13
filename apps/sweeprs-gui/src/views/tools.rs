@@ -1,0 +1,400 @@
+//! Tools views mirroring CCleaner v7's `Disk Analyzer`, `Duplicate Finder`,
+//! and `Startup & Apps` inspector.
+
+use std::path::PathBuf;
+
+use cpui::{Align, FileDialog, IconName, Style, TableColumn, Tone, Ui};
+use sweeprs_gui_core::{format_bytes, toggle_xdg_autostart_entry};
+
+use crate::state::{BannerTone, StartupSubTab, SweeprsApp};
+
+pub fn render_disk_analyzer(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
+    ui.column().fill().gap(12).children(|ui| {
+        ui.card().w_fill().children(|ui| {
+            ui.row().w_fill().items_center().gap(10).children(|ui| {
+                ui.text("Root Path:").font_bold();
+                ui.text_input(&mut app.analyze_root)
+                    .placeholder("/home/user or C:\\Users\\...")
+                    .w_fill();
+                if ui
+                    .button("Browse...")
+                    .icon(IconName::Folder)
+                    .outline()
+                    .small()
+                    .clicked()
+                {
+                    ui.show_file_dialog("browse_analyze", FileDialog::open_folder());
+                }
+                if let Some([dir]) = ui.file_dialog_result("browse_analyze") {
+                    app.analyze_root = dir.display().to_string();
+                }
+                ui.text("Depth:");
+                ui.number_input(&mut app.analyze_depth, 1..=16).w(72.0);
+                ui.text("Min MB:");
+                ui.number_input(&mut app.analyze_min_mb, 0..=10_000).w(80.0);
+                ui.checkbox(&mut app.analyze_hidden, "Hidden");
+                if ui
+                    .button("Analyze")
+                    .icon(IconName::Search)
+                    .primary()
+                    .clicked()
+                {
+                    app.start_disk_analyze();
+                }
+            });
+            ui.row().w_fill().items_center().gap(8).children(|ui| {
+                ui.text("Filter substring/ext:").text_sm().muted();
+                ui.text_input(&mut app.analyze_ext_filter)
+                    .placeholder("e.g. .iso, .zip, target, node_modules")
+                    .w(280.0);
+                if !app.analyze_ext_filter.is_empty()
+                    && ui.button("Clear").ghost().small().clicked()
+                {
+                    app.analyze_ext_filter.clear();
+                }
+            });
+        });
+
+        let Some(report) = &app.analyze_report else {
+            ui.card().fill().children(|ui| {
+                ui.container(Style::column().fill().items_center().gap(10))
+                    .children(|ui| {
+                        ui.spacer();
+                        ui.icon(IconName::HardDrive);
+                        ui.heading("Boundary-safe Disk Analyzer");
+                        ui.text("Inspects top storage consumers read-only without traversing symlinks, NTFS reparse points, or crossing mounts.")
+                            .muted();
+                        ui.spacer();
+                    });
+            });
+            return;
+        };
+
+        let filter_lower = app.analyze_ext_filter.trim().to_ascii_lowercase();
+        let filtered: Vec<_> = report
+            .top_entries
+            .iter()
+            .filter(|n| {
+                filter_lower.is_empty()
+                    || n.path
+                        .to_string_lossy()
+                        .to_ascii_lowercase()
+                        .contains(&filter_lower)
+            })
+            .cloned()
+            .collect();
+        let total = report.total_bytes.max(1);
+
+        ui.card().fill().children(|ui| {
+            ui.row().w_fill().items_center().children(|ui| {
+                ui.heading(format!(
+                    "{} — {} across {} file(s)",
+                    report.root.display(),
+                    format_bytes(report.total_bytes),
+                    report.total_files
+                ));
+                ui.spacer();
+                ui.badge(format!("{} skipped", report.skipped_entries))
+                    .tone(if report.skipped_entries > 0 {
+                        Tone::Warning
+                    } else {
+                        Tone::Neutral
+                    });
+            });
+
+            let cols = [
+                TableColumn::new("Path").w_fill(),
+                TableColumn::new("Type").w(76.0),
+                TableColumn::new("Size").w(105.0).align(Align::End),
+                TableColumn::new("Share").w(180.0),
+            ];
+            ui.table(&cols, filtered.len()).h(340.0).show(|row, i| {
+                let node = &filtered[i];
+                let ratio = (node.bytes as f64 / total as f64).clamp(0.0, 1.0);
+                row.text(node.path.display().to_string()).mono().text_sm();
+                row.text(if node.is_dir { "Dir" } else { "File" });
+                row.text(format_bytes(node.bytes)).mono();
+                row.cell(|ui| {
+                    ui.row().w_fill().items_center().gap(6).children(|ui| {
+                        ui.progress(ratio).w(110.0);
+                        ui.text(format!("{:.1}%", ratio * 100.0)).text_sm().mono();
+                    });
+                });
+            });
+        });
+    });
+}
+
+pub fn render_duplicate_finder(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
+    ui.column().fill().gap(12).children(|ui| {
+        ui.card().w_fill().children(|ui| {
+            ui.row().w_fill().items_center().gap(10).children(|ui| {
+                ui.text("Folder to scan:").font_bold();
+                ui.text_input(&mut app.dup_root_input)
+                    .placeholder("Select drive or folder...")
+                    .w_fill();
+                if ui
+                    .button("Browse...")
+                    .icon(IconName::Folder)
+                    .outline()
+                    .small()
+                    .clicked()
+                {
+                    ui.show_file_dialog("browse_dup", FileDialog::open_folder());
+                }
+                if let Some([dir]) = ui.file_dialog_result("browse_dup") {
+                    app.dup_root_input = dir.display().to_string();
+                }
+                if ui
+                    .button("Scan all")
+                    .icon(IconName::Search)
+                    .primary()
+                    .clicked()
+                {
+                    app.start_duplicate_scan();
+                }
+            });
+            ui.row().w_fill().items_center().gap(16).children(|ui| {
+                ui.text("Match by:").text_sm().font_bold();
+                ui.checkbox(&mut app.dup_match_name, "Name");
+                ui.checkbox(&mut app.dup_match_size, "Size");
+                ui.checkbox(&mut app.dup_match_content, "SHA-256 Content");
+                ui.spacer();
+                ui.text("Ignore:").text_sm().font_bold();
+                ui.checkbox(&mut app.dup_ignore_zero, "Zero-byte files");
+                ui.checkbox(&mut app.dup_ignore_hidden, "Hidden files");
+            });
+        });
+
+        let Some(report) = app.duplicate_report.clone() else {
+            ui.card().fill().children(|ui| {
+                ui.container(Style::column().fill().items_center().gap(10))
+                    .children(|ui| {
+                        ui.spacer();
+                        ui.icon(IconName::Copy);
+                        ui.heading("Select a drive or folder to find duplicates");
+                        ui.text("Multi-phase size + partial read + SHA-256 matching without following symlinks.")
+                            .muted();
+                        ui.spacer();
+                    });
+            });
+            return;
+        };
+
+        ui.card().fill().children(|ui| {
+            ui.row().w_fill().items_center().gap(10).children(|ui| {
+                ui.heading(format!(
+                    "{} duplicate group(s) • {} reclaimable",
+                    report.groups.len(),
+                    format_bytes(report.total_wasted_bytes)
+                ));
+                ui.spacer();
+                if ui.button("Select Duplicates (Keep First)").outline().small().clicked() {
+                    app.dup_selected_paths.clear();
+                    for grp in &report.groups {
+                        for file in grp.files.iter().skip(1) {
+                            app.dup_selected_paths.insert(file.path.clone());
+                        }
+                    }
+                }
+                if ui.button("Clear Selection").ghost().small().clicked() {
+                    app.dup_selected_paths.clear();
+                }
+                let count = app.dup_selected_paths.len();
+                if ui
+                    .button(format!("Quarantine Selected ({count})"))
+                    .icon(IconName::Shield)
+                    .primary()
+                    .disabled(count == 0)
+                    .clicked()
+                {
+                    app.quarantine_selected_duplicates();
+                }
+            });
+
+            if report.groups.is_empty() {
+                ui.text("No duplicate files matched the configured criteria.")
+                    .muted();
+                return;
+            }
+
+            ui.scroll().fill().children(|ui| {
+                ui.column().w_fill().gap(8).children(|ui| {
+                    for (idx, grp) in report.groups.iter().enumerate() {
+                        ui.card().w_fill().children(|ui| {
+                            ui.row().w_fill().items_center().gap(8).children(|ui| {
+                                ui.text(format!(
+                                    "#{} {} ({} copies × {})",
+                                    idx + 1,
+                                    grp.key_label,
+                                    grp.files.len(),
+                                    format_bytes(grp.size_bytes)
+                                ))
+                                .font_bold();
+                                ui.spacer();
+                                ui.badge(format!("Save {}", format_bytes(grp.wasted_bytes())))
+                                    .tone(Tone::Accent);
+                            });
+                            for file in &grp.files {
+                                let mut checked = app.dup_selected_paths.contains(&file.path);
+                                ui.row().w_fill().items_center().gap(8).children(|ui| {
+                                    if ui
+                                        .checkbox(&mut checked, file.path.display().to_string())
+                                        .changed()
+                                    {
+                                        toggle_path(&mut app.dup_selected_paths, file.path.clone(), checked);
+                                    }
+                                });
+                            }
+                        });
+                    }
+                });
+            });
+        });
+    });
+}
+
+pub fn render_startup_and_apps(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
+    ui.column().fill().gap(12).children(|ui| {
+        ui.row().w_fill().items_center().gap(10).children(|ui| {
+            let tabs = [
+                (StartupSubTab::StartupApps, "Startup Manager"),
+                (StartupSubTab::InstalledApps, "Installed Apps & Packages"),
+            ];
+            ui.tabs(&mut app.startup_subtab, &tabs).line();
+            ui.spacer();
+            if ui
+                .button("Refresh")
+                .icon(IconName::Refresh)
+                .outline()
+                .small()
+                .clicked()
+            {
+                app.request_inspect_system();
+            }
+        });
+
+        let Some(snapshot) = app.system_snapshot.clone() else {
+            ui.card().fill().children(|ui| {
+                ui.container(Style::column().fill().items_center().gap(10))
+                    .children(|ui| {
+                        ui.spacer();
+                        ui.icon(IconName::Zap);
+                        ui.heading("Startup & Package Inspector");
+                        ui.text(
+                            "Safely inspect autostart programs and installed apps across OSes.",
+                        )
+                        .muted();
+                        if ui.button("Inspect Now").primary().clicked() {
+                            app.request_inspect_system();
+                        }
+                        ui.spacer();
+                    });
+            });
+            return;
+        };
+
+        for note in &snapshot.notes {
+            ui.alert(note).tone(Tone::Accent);
+        }
+
+        match app.startup_subtab {
+            StartupSubTab::StartupApps => {
+                ui.card().fill().children(|ui| {
+                    ui.heading(format!(
+                        "Startup Entries ({})",
+                        snapshot.startup_entries.len()
+                    ));
+                    if snapshot.startup_entries.is_empty() {
+                        ui.text("No user startup entries discovered.").muted();
+                        return;
+                    }
+                    ui.scroll().fill().children(|ui| {
+                        ui.column().w_fill().gap(6).children(|ui| {
+                            for entry in &snapshot.startup_entries {
+                                let mut enabled = entry.enabled;
+                                ui.card().w_fill().children(|ui| {
+                                    ui.row().w_fill().items_center().gap(10).children(|ui| {
+                                        ui.column().w_fill().gap(2).children(|ui| {
+                                            ui.text(&entry.name).font_bold();
+                                            ui.text(format!(
+                                                "{} • {}",
+                                                entry.publisher, entry.command
+                                            ))
+                                            .mono()
+                                            .text_sm()
+                                            .muted()
+                                            .truncate();
+                                        });
+                                        if entry.toggleable {
+                                            if ui.switch(&mut enabled, "Enabled").changed()
+                                                && let Some(src) = &entry.source_path
+                                            {
+                                                match toggle_xdg_autostart_entry(src, enabled) {
+                                                    Ok(_) => {
+                                                        app.banner = Some((
+                                                            BannerTone::Success,
+                                                            format!(
+                                                                "Updated '{}' autostart -> {}",
+                                                                entry.name, enabled
+                                                            ),
+                                                        ));
+                                                        app.request_inspect_system();
+                                                    }
+                                                    Err(err) => {
+                                                        app.banner = Some((
+                                                            BannerTone::Error,
+                                                            err.to_string(),
+                                                        ));
+                                                    }
+                                                }
+                                            }
+                                        } else {
+                                            ui.badge(if entry.enabled {
+                                                "Active (Read-only)"
+                                            } else {
+                                                "Disabled"
+                                            })
+                                            .tone(Tone::Neutral);
+                                        }
+                                    });
+                                });
+                            }
+                        });
+                    });
+                });
+            }
+            StartupSubTab::InstalledApps => {
+                ui.card().fill().children(|ui| {
+                    ui.heading(format!(
+                        "Installed Packages / Apps ({})",
+                        snapshot.installed_apps.len()
+                    ));
+                    let cols = [
+                        TableColumn::new("Package / App").w_fill(),
+                        TableColumn::new("Version").w(180.0),
+                        TableColumn::new("Source").w(140.0),
+                    ];
+                    ui.table(&cols, snapshot.installed_apps.len())
+                        .h(360.0)
+                        .show(|row, i| {
+                            let item = &snapshot.installed_apps[i];
+                            row.text(&item.name).font_bold();
+                            row.text(&item.version).mono().text_sm();
+                            row.cell(|ui| {
+                                ui.badge(&item.source).tone(Tone::Neutral);
+                            });
+                        });
+                });
+            }
+        }
+    });
+}
+
+fn toggle_path(set: &mut std::collections::HashSet<PathBuf>, path: PathBuf, insert: bool) {
+    if insert {
+        set.insert(path);
+    } else {
+        set.remove(&path);
+    }
+}

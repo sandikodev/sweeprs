@@ -1,0 +1,64 @@
+name: Bug Report
+description: Report a bug, false positive, policy/boundary issue, or CLI/MCP/TUI failure.
+title: "[Bug]: "
+labels: ["bug", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please redact any sensitive usernames, tokens, or private paths before pasting logs.
+        If you discovered a security vulnerability or boundary/symlink bypass, do **not** open a public issue — follow `SECURITY.md` instead.
+
+  - type: dropdown
+    id: component
+    attributes:
+      label: Affected Component
+      options:
+        - "sweeprs-core"
+        - "sweeprs-platform"
+        - "sweeprs-rules / rules/*.toml"
+        - "sweeprs-cli"
+        - "sweeprs-mcp"
+        - "sweeprs-tui"
+        - "skills/ or docs/"
+    validations:
+      required: true
+
+  - type: textarea
+    id: environment
+    attributes:
+      label: Target Environment (`sweeprs --output json profile`)
+      description: Paste sanitized `sweeprs --output json profile` output (or OS, architecture, Rust version, and whether running in container/WSL/Termux).
+      placeholder: |
+        target_id: linux
+        abi: gnu
+        boundary: direct_host
+        sweeprs version / git commit: ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to Reproduce
+      description: Exact CLI command, MCP JSON-RPC payload, or `policy.toml` configuration (redacted).
+      placeholder: |
+        1. Run `sweeprs --output json scan ...`
+        2. Observe ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected_vs_actual
+    attributes:
+      label: Expected vs. Actual Behavior
+      description: Explain what should have happened (especially regarding `SafetyPolicy`, `CleanupFilter`, `advisory_only`, or quarantine restore) and what happened instead.
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant Output / Error Messages
+      description: Paste sanitized stdout/stderr or JSONL `EngineEvent` output.
+      render: text

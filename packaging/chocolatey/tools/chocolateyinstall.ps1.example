@@ -1,0 +1,20 @@
+# STARTER TEMPLATE — Chocolatey install script for sweeprs
+# Copy to `tools/chocolateyinstall.ps1` and replace `url64bit` and `checksum64`
+# from SHA256SUMS.txt before running `choco pack`.
+# Chocolatey automatically generates shims for `sweeprs.exe` and `sweeprs-tui.exe`
+# extracted into `$toolsDir`.
+
+$ErrorActionPreference = 'Stop'
+
+$toolsDir = "$(Split-Path -Parent $MyInvocation.MyCommand.Definition)"
+$url64    = 'https://github.com/sandikodev/sweeprs/releases/download/v0.1.0/sweeprs-v0.1.0-x86_64-pc-windows-msvc.zip'
+
+$packageArgs = @{
+  packageName    = $env:ChocolateyPackageName
+  unzipLocation  = $toolsDir
+  url64bit       = $url64
+  checksum64     = 'REPLACE_WITH_X86_64_PC_WINDOWS_MSVC_ZIP_SHA256'
+  checksumType64 = 'sha256'
+}
+
+Install-ChocolateyZipPackage @packageArgs

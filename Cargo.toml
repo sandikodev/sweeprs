@@ -1,0 +1,38 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/sweeprs-core",
+    "crates/sweeprs-rules",
+    "crates/sweeprs-platform",
+    "crates/sweeprs-mcp",
+    "crates/sweeprs-cli",
+    "crates/sweeprs-tui",
+    "crates/sweeprs-gui-core",
+]
+exclude = ["apps/sweeprs-gui"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.78"
+license = "MIT OR Apache-2.0"
+authors = ["sandikodev"]
+repository = "https://github.com/sandikodev/sweeprs"
+homepage = "https://github.com/sandikodev/sweeprs"
+
+[workspace.dependencies]
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+toml = "0.8"
+thiserror = "2.0"
+sha2 = "0.10"
+clap = { version = "4.5", features = ["derive"] }
+
+# Internal workspace crates
+sweeprs-core = { path = "crates/sweeprs-core" }
+sweeprs-rules = { path = "crates/sweeprs-rules" }
+sweeprs-platform = { path = "crates/sweeprs-platform" }
+sweeprs-mcp = { path = "crates/sweeprs-mcp" }
+sweeprs-cli = { path = "crates/sweeprs-cli" }
+sweeprs-tui = { path = "crates/sweeprs-tui" }
+sweeprs-gui-core = { path = "crates/sweeprs-gui-core" }

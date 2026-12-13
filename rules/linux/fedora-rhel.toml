@@ -1,0 +1,92 @@
+[pack]
+id = "linux-fedora-rhel"
+title = "Fedora, RHEL, and Immutable OSTree Cleanup Rules"
+description = "Cleanup rules for Fedora, RHEL, CentOS Stream, Rocky, AlmaLinux, and immutable Silverblue/Kinoite variants covering dnf caches, safe user/Flatpak caches, and rpm-ostree advisories."
+version = "0.1.0"
+schema_version = 1
+license = "MIT OR Apache-2.0"
+maintainers = ["sweeprs-maintainers"]
+
+[[rules]]
+id = "linux.fedora.dnf-cache"
+title = "DNF / libdnf5 Package and Metadata Cache"
+description = "Downloaded RPM packages and repository metadata under /var/cache/dnf and /var/cache/libdnf5. Re-fetched automatically on the next dnf transaction."
+platforms = ["linux"]
+distro_families = ["fedora", "rhel", "centos", "rocky", "almalinux"]
+libc_allowlist = ["gnu"]
+requires_privilege = "root"
+sandbox_compatible = true
+risk_tier = "safe"
+target_kind = "package_cache"
+paths = [
+  "/var/cache/dnf",
+  "/var/cache/libdnf5",
+]
+exclude_globs = ["*.lock", "*.pid", "expired_repos.json", "last_makecache"]
+min_age_hours = 48
+reversible = true
+advisory_only = false
+maintainers = ["sweeprs-maintainers"]
+verification_notes = "Starter baseline rule — pending CI container/VM conformance verification on target Fedora/RHEL environment (designed to preserve lockfiles and repo state markers while quarantining aged dnf caches)."
+
+[[rules]]
+id = "linux.fedora.user-flatpak-cache"
+title = "User Flatpak Application Cache"
+description = "Per-application cache subdirectories under ~/.var/app/*/cache on Fedora Workstation and immutable Silverblue/Kinoite. Leaves app data/ and config/ directories untouched."
+platforms = ["linux"]
+distro_families = ["fedora", "rhel", "centos", "rocky", "almalinux"]
+libc_allowlist = ["gnu"]
+requires_privilege = "user"
+sandbox_compatible = true
+risk_tier = "safe"
+target_kind = "cache"
+paths = ["${HOME}/.var/app/*/cache"]
+exclude_globs = ["*.lock", "*.pid", "*.sock", "*.wal", "*.shm"]
+min_age_hours = 168
+reversible = true
+advisory_only = false
+maintainers = ["sweeprs-maintainers"]
+verification_notes = "Starter baseline rule — pending CI container/VM conformance verification on target Fedora/Flatpak environment (designed to quarantine per-app cache subdirectories without touching data/ or config/)."
+
+[[rules]]
+id = "linux.fedora.silverblue-user-cache"
+title = "Immutable-Safe User Thumbnails and Mesa Shader Cache"
+description = "User-scoped thumbnail and Mesa GPU shader caches safe to clean on immutable ostree desktops (Silverblue/Kinoite) without touching read-only /usr or /ostree."
+platforms = ["linux"]
+distro_families = ["fedora", "rhel", "centos", "rocky", "almalinux"]
+libc_allowlist = ["gnu"]
+requires_privilege = "user"
+sandbox_compatible = true
+risk_tier = "safe"
+target_kind = "cache"
+paths = [
+  "${XDG_CACHE_HOME}/thumbnails",
+  "${HOME}/.cache/thumbnails",
+  "${XDG_CACHE_HOME}/mesa_shader_cache",
+  "${HOME}/.cache/mesa_shader_cache",
+]
+exclude_globs = ["*.lock", "*.tmp", "*.pid"]
+min_age_hours = 168
+reversible = true
+advisory_only = false
+maintainers = ["sweeprs-maintainers"]
+verification_notes = "Starter baseline rule — pending CI container/VM conformance verification on target immutable Fedora environment (designed to target user caches without touching /usr or /ostree)."
+
+[[rules]]
+id = "linux.fedora.rpm-ostree-advisory"
+title = "rpm-ostree Metadata and Deployment Cleanup Advisory"
+description = "On immutable Fedora Silverblue/Kinoite systems, old ostree deployments and rpm-ostree caches should be pruned via 'rpm-ostree cleanup -m' or 'rpm-ostree cleanup -b', never by deleting files under /ostree."
+platforms = ["linux"]
+distro_families = ["fedora", "rhel"]
+libc_allowlist = ["gnu"]
+requires_privilege = "root"
+sandbox_compatible = false
+risk_tier = "caution"
+target_kind = "package_cache"
+paths = ["/var/cache/rpm-ostree"]
+exclude_globs = ["*.lock", "*.pid"]
+min_age_hours = 168
+reversible = true
+advisory_only = true
+maintainers = ["sweeprs-maintainers"]
+verification_notes = "Starter baseline rule — pending CI/VM conformance verification on target immutable Fedora environment (advisory_only=true; surfaces rpm-ostree cleanup guidance without mutating immutable layers)."

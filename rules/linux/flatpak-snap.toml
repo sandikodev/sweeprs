@@ -1,0 +1,78 @@
+[pack]
+id = "linux-flatpak-snap"
+title = "Linux Flatpak and Snap Cleanup Rules"
+description = "Linux sandboxed application cache cleanup rules and runtime maintenance advisories for Flatpak (~/.var/app/*/cache and /var/lib/flatpak/repo) and Snap (~/snap/*/*/.cache)."
+version = "0.1.0"
+schema_version = 1
+license = "MIT OR Apache-2.0"
+maintainers = ["sweeprs-maintainers"]
+
+[[rules]]
+id = "linux.flatpak.app-caches"
+title = "Flatpak Per-Application User Caches"
+description = "Aged per-application cache subdirectories under ~/.var/app/*/cache on Linux. Strictly excludes application config, user data, lockfiles, and databases."
+target_ids = ["linux"]
+family_tags = []
+abi_allowlist = []
+requires_privilege = "user"
+sandbox_compatible = true
+risk_tier = "safe"
+target_kind = "cache"
+paths = ["${HOME}/.var/app/*/cache"]
+exclude_globs = [
+  "*config*",
+  "*data*",
+  "*.lock",
+  "*.db*",
+]
+min_age_hours = 72
+reversible = true
+advisory_only = false
+maintainers = ["sweeprs-maintainers"]
+verification_notes = "Starter baseline rule — pending CI container/VM conformance verification on target Linux Flatpak environment (targets ~/.var/app/*/cache while excluding config, data, lockfiles, and databases)."
+
+[[rules]]
+id = "linux.snap.user-cache"
+title = "Snap Per-Revision User Application Caches"
+description = "Aged user-level application caches under ~/snap/*/*/.cache on Linux. Excludes shared ~/snap/<app>/common/** user state, lockfiles, and database files."
+target_ids = ["linux"]
+family_tags = []
+abi_allowlist = []
+requires_privilege = "user"
+sandbox_compatible = true
+risk_tier = "moderate"
+target_kind = "cache"
+paths = ["${HOME}/snap/*/*/.cache"]
+exclude_globs = [
+  "*.lock",
+  "*.db*",
+  "common/**",
+]
+min_age_hours = 72
+reversible = true
+advisory_only = false
+maintainers = ["sweeprs-maintainers"]
+verification_notes = "Starter baseline rule — pending CI container/VM conformance verification on target Linux Snap environment (targets ~/snap/*/*/.cache while excluding common/**, lockfiles, and databases)."
+
+[[rules]]
+id = "linux.flatpak.unused-runtimes-advisory"
+title = "Flatpak Unused Runtimes Cleanup Advisory"
+description = "Unused Flatpak runtimes and extensions referenced under /var/lib/flatpak/repo can accumulate gigabytes across upgrades. Never delete OSTree repository objects directly; run 'flatpak uninstall --unused' to prune orphaned runtimes safely."
+target_ids = ["linux"]
+family_tags = []
+abi_allowlist = []
+requires_privilege = "user"
+sandbox_compatible = false
+risk_tier = "caution"
+target_kind = "package_cache"
+paths = ["/var/lib/flatpak/repo"]
+exclude_globs = [
+  "*.lock",
+  "config",
+  "refs/**",
+]
+min_age_hours = 168
+reversible = false
+advisory_only = true
+maintainers = ["sweeprs-maintainers"]
+verification_notes = "Starter baseline rule — pending CI container/VM conformance verification on target Linux Flatpak environment (advisory_only=true; surfaces /var/lib/flatpak/repo footprint and recommends `flatpak uninstall --unused`)."

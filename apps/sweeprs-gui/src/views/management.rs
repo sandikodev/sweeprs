@@ -1,0 +1,453 @@
+//! Management views: `Quarantine Undo`, `Virtual Targets`, and CCleaner v7's 7-tab `Settings`.
+
+use std::path::PathBuf;
+
+use cpui::{IconName, Style, Tone, Ui};
+use sweeprs_gui_core::{GuiTab, MenuLayout, ThemeMode, format_bytes};
+
+use crate::state::{SettingsSubTab, SweeprsApp};
+use crate::worker::WorkerCommand;
+
+pub fn render_quarantine(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
+    let entries = app.quarantine_entries.clone();
+    let total_bytes: u64 = entries.iter().map(|e| e.bytes).fold(0, u64::saturating_add);
+
+    ui.column().fill().gap(12).children(|ui| {
+        ui.card().w_fill().children(|ui| {
+            ui.row().w_fill().items_center().gap(10).children(|ui| {
+                ui.column().w_fill().gap(2).children(|ui| {
+                    ui.heading(format!(
+                        "Reversible Quarantine ({} entry(ies) • {})",
+                        entries.len(),
+                        format_bytes(total_bytes)
+                    ));
+                    ui.text("Every cleaned item is staged atomically with manifests so you can undo anytime.")
+                        .text_sm()
+                        .muted();
+                });
+                ui.checkbox(&mut app.quarantine_overwrite, "Overwrite on restore");
+                ui.text("Prune days:");
+                ui.number_input(&mut app.quarantine_prune_days, 0..=365)
+                    .w(70.0);
+                if ui
+                    .button("Prune Expired")
+                    .icon(IconName::Trash)
+                    .outline()
+                    .small()
+                    .clicked()
+                {
+                    app.request_prune_quarantine();
+                }
+            });
+        });
+
+        if entries.is_empty() {
+            ui.card().fill().children(|ui| {
+                ui.container(Style::column().fill().items_center().gap(10))
+                    .children(|ui| {
+                        ui.spacer();
+                        ui.icon(IconName::Undo);
+                        ui.heading("Quarantine is empty");
+                        ui.text("Files moved during Quarantine Clean or Duplicate Finder appear here for one-click restore.")
+                            .muted();
+                        ui.spacer();
+                    });
+            });
+            return;
+        }
+
+        ui.scroll().fill().children(|ui| {
+            ui.column().w_fill().gap(8).children(|ui| {
+                for entry in &entries {
+                    ui.card().w_fill().children(|ui| {
+                        ui.row().w_fill().items_center().gap(10).children(|ui| {
+                            ui.column().w_fill().gap(2).children(|ui| {
+                                ui.row().gap(8).items_center().children(|ui| {
+                                    ui.text(&entry.entry_id).mono().font_bold();
+                                    ui.badge(&entry.rule_id).tone(Tone::Accent);
+                                    ui.badge(format_bytes(entry.bytes)).tone(Tone::Neutral);
+                                });
+                                ui.text(format!("Original: {}", entry.original_path.display()))
+                                    .mono()
+                                    .text_sm()
+                                    .muted()
+                                    .truncate();
+                            });
+                            if ui
+                                .button("Restore")
+                                .icon(IconName::Undo)
+                                .primary()
+                                .small()
+                                .clicked()
+                            {
+                                app.request_restore_quarantine(&entry.entry_id);
+                            }
+                            if ui
+                                .button("Purge")
+                                .icon(IconName::Trash)
+                                .danger()
+                                .small()
+                                .clicked()
+                            {
+                                app.request_purge_quarantine(&entry.entry_id);
+                            }
+                        });
+                    });
+                }
+            });
+        });
+    });
+}
+
+pub fn render_virtual_targets(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
+    let Some(boot) = app.bootstrap.clone() else {
+        ui.text("Detecting environment...").muted();
+        return;
+    };
+
+    ui.column().fill().gap(12).children(|ui| {
+        ui.card().w_fill().children(|ui| {
+            ui.row().w_fill().items_center().gap(10).children(|ui| {
+                ui.column().w_fill().gap(4).children(|ui| {
+                    ui.heading(format!("Active Target: {}", boot.target_spec));
+                    ui.text(format!(
+                        "target_id={} • abi={} • privilege={} • boundary={} • arch={}",
+                        boot.profile.target_id,
+                        boot.profile.abi,
+                        boot.profile.privilege,
+                        boot.profile.boundary,
+                        boot.profile.arch
+                    ))
+                    .mono()
+                    .text_sm()
+                    .muted();
+                    ui.text(format!(
+                        "home={} | temp={} | cache={}",
+                        boot.profile.home_dir.display(),
+                        boot.profile.temp_dir.display(),
+                        boot.profile.cache_dir.display()
+                    ))
+                    .mono()
+                    .text_sm()
+                    .muted();
+                });
+                if ui
+                    .switch(&mut app.allow_host_bridge, "Allow WSL /mnt Host Bridge")
+                    .changed()
+                    && let Some(worker) = &app.worker
+                {
+                    worker.send(WorkerCommand::ToggleAllowHostBridge(app.allow_host_bridge));
+                }
+                if ui
+                    .button("Refresh")
+                    .icon(IconName::Refresh)
+                    .outline()
+                    .small()
+                    .clicked()
+                    && let Some(worker) = &app.worker
+                {
+                    worker.send(WorkerCommand::Bootstrap);
+                }
+            });
+        });
+
+        if let Some(guidance) = boot.profile.attributes.get("advisory_guidance") {
+            ui.alert(guidance).tone(Tone::Warning);
+        }
+
+        ui.card().fill().children(|ui| {
+            ui.heading("Discovered Host, WSL & Container Targets");
+            ui.scroll().fill().children(|ui| {
+                ui.column().w_fill().gap(8).children(|ui| {
+                    for target in &boot.available_targets {
+                        let is_active = target.id == boot.target_spec;
+                        ui.card().w_fill().children(|ui| {
+                            ui.row().w_fill().items_center().gap(10).children(|ui| {
+                                ui.icon(if target.id == "host" {
+                                    IconName::Monitor
+                                } else {
+                                    IconName::Server
+                                });
+                                ui.column().w_fill().gap(2).children(|ui| {
+                                    ui.row().gap(8).items_center().children(|ui| {
+                                        ui.text(&target.label).font_bold();
+                                        ui.badge(&target.runtime_family).tone(Tone::Neutral);
+                                        ui.badge(target.capability.label()).tone(
+                                            match target.capability {
+                                                sweeprs_platform::TargetCapability::FullInspectAndClean => Tone::Accent,
+                                                sweeprs_platform::TargetCapability::ProfileAndAdvisoryOnly => Tone::Warning,
+                                            },
+                                        );
+                                        if is_active {
+                                            ui.badge("Active").tone(Tone::Success);
+                                        } else if !target.available {
+                                            ui.badge("Unavailable").tone(Tone::Warning);
+                                        }
+                                    });
+                                    ui.text(&target.detail).text_sm().muted();
+                                });
+                                if ui
+                                    .button(if is_active { "Active" } else { "Switch Target" })
+                                    .primary()
+                                    .small()
+                                    .disabled(is_active || !target.available)
+                                    .clicked()
+                                {
+                                    app.request_target_switch(&target.id);
+                                }
+                            });
+                        });
+                    }
+                });
+            });
+        });
+    });
+}
+
+pub fn render_settings(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
+    ui.column().fill().gap(12).children(|ui| {
+        let tabs = [
+            (SettingsSubTab::General, "General"),
+            (SettingsSubTab::Menu, "Menu"),
+            (SettingsSubTab::Scheduling, "Scheduling"),
+            (SettingsSubTab::IncludesExclusions, "Include / Exclude"),
+            (SettingsSubTab::Privacy, "Privacy"),
+            (SettingsSubTab::Policy, "Safety Policy"),
+            (SettingsSubTab::About, "About"),
+        ];
+        ui.tabs(&mut app.settings_subtab, &tabs).line();
+
+        ui.scroll().fill().children(|ui| match app.settings_subtab {
+            SettingsSubTab::General => {
+                ui.column().w_fill().gap(12).children(|ui| {
+                    ui.card().w_fill().children(|ui| {
+                        ui.heading("Theme & Appearance");
+                        ui.text("Matches OS dark/light mode automatically or overrides it globally.")
+                            .text_sm()
+                            .muted();
+                        ui.row().gap(16).children(|ui| {
+                            for (mode, label) in [
+                                (ThemeMode::Auto, "Auto (System)"),
+                                (ThemeMode::Light, "Light"),
+                                (ThemeMode::Dark, "Dark"),
+                            ] {
+                                if ui.radio(&mut app.prefs.theme_mode, mode, label).changed() {
+                                    app.theme_dirty = true;
+                                    app.save_preferences();
+                                }
+                            }
+                        });
+                    });
+
+                    ui.card().w_fill().children(|ui| {
+                        ui.heading("System Tray & Behavior");
+                        if ui
+                            .checkbox(
+                                &mut app.prefs.show_tray_icon,
+                                "Show native system tray icon (Win32 / macOS / Linux D-Bus SNI)",
+                            )
+                            .changed()
+                        {
+                            app.save_preferences();
+                            if let Some(worker) = &app.worker {
+                                worker.send(WorkerCommand::RefreshTray);
+                            }
+                        }
+                        if ui
+                            .checkbox(
+                                &mut app.prefs.minimize_to_tray,
+                                "Keep running in system tray when main window closes",
+                            )
+                            .changed()
+                        {
+                            app.save_preferences();
+                        }
+                    });
+                });
+            }
+            SettingsSubTab::Menu => {
+                ui.card().w_fill().children(|ui| {
+                    ui.heading("Menu Structure & Landing Page");
+                    ui.row().gap(16).children(|ui| {
+                        if ui
+                            .radio(
+                                &mut app.prefs.menu_layout,
+                                MenuLayout::Categorized,
+                                "Categorized",
+                            )
+                            .changed()
+                        {
+                            app.save_preferences();
+                        }
+                        if ui
+                            .radio(&mut app.prefs.menu_layout, MenuLayout::Flat, "Flat list")
+                            .changed()
+                        {
+                            app.save_preferences();
+                        }
+                    });
+                    let landing_opts = [
+                        (GuiTab::HealthCheck, "Health Check"),
+                        (GuiTab::CustomClean, "Custom Clean"),
+                        (GuiTab::DiskAnalyzer, "Disk Analyzer"),
+                        (GuiTab::DuplicateFinder, "Duplicate Finder"),
+                    ];
+                    ui.field("Landing page at startup").children(|ui| {
+                        if ui
+                            .select(&mut app.prefs.landing_tab, &landing_opts)
+                            .w(220.0)
+                            .changed()
+                        {
+                            app.save_preferences();
+                        }
+                    });
+                });
+            }
+            SettingsSubTab::Scheduling => {
+                ui.card().w_fill().children(|ui| {
+                    ui.heading("Scheduled Hygiene (Tray Reminder / Dry-Run)");
+                    if ui
+                        .switch(&mut app.prefs.schedule_enabled, "Enable scheduled maintenance")
+                        .changed()
+                    {
+                        app.save_preferences();
+                    }
+                    ui.field("Interval (days)").children(|ui| {
+                        if ui
+                            .number_input(&mut app.prefs.schedule_interval_days, 1..=90)
+                            .w(100.0)
+                            .changed()
+                        {
+                            app.save_preferences();
+                        }
+                    });
+                    ui.text("Preferences stored cleanly in TOML; CLI/systemd/Task Scheduler templates live in packaging/.")
+                        .text_sm()
+                        .muted();
+                });
+            }
+            SettingsSubTab::IncludesExclusions => {
+                ui.column().w_fill().gap(12).children(|ui| {
+                    ui.card().w_fill().children(|ui| {
+                        ui.heading("Custom Include Folders");
+                        ui.row().w_fill().gap(8).children(|ui| {
+                            ui.text_input(&mut app.configure_include_input)
+                                .placeholder("/path/to/custom/cache")
+                                .w_fill();
+                            if ui.button("Add").primary().small().clicked() {
+                                let raw = app.configure_include_input.trim();
+                                if !raw.is_empty() {
+                                    app.prefs.include_paths.push(PathBuf::from(raw));
+                                    app.configure_include_input.clear();
+                                    app.save_preferences();
+                                }
+                            }
+                        });
+                        let mut remove_idx = None;
+                        for (i, p) in app.prefs.include_paths.iter().enumerate() {
+                            ui.row().w_fill().items_center().children(|ui| {
+                                ui.text(p.display().to_string()).mono();
+                                ui.spacer();
+                                if ui.button("").icon(IconName::Trash).ghost().small().clicked() {
+                                    remove_idx = Some(i);
+                                }
+                            });
+                        }
+                        if let Some(i) = remove_idx {
+                            app.prefs.include_paths.remove(i);
+                            app.save_preferences();
+                        }
+                    });
+
+                    ui.card().w_fill().children(|ui| {
+                        ui.heading("Excluded Glob Patterns");
+                        ui.row().w_fill().gap(8).children(|ui| {
+                            ui.text_input(&mut app.configure_exclude_input)
+                                .placeholder("*.lock | *.sqlite")
+                                .w_fill();
+                            if ui.button("Add").primary().small().clicked() {
+                                let raw = app.configure_exclude_input.trim().to_string();
+                                if !raw.is_empty() && !app.prefs.exclude_globs.contains(&raw) {
+                                    app.prefs.exclude_globs.push(raw);
+                                    app.configure_exclude_input.clear();
+                                    app.save_preferences();
+                                }
+                            }
+                        });
+                        let mut remove_idx = None;
+                        for (i, g) in app.prefs.exclude_globs.iter().enumerate() {
+                            ui.row().w_fill().items_center().children(|ui| {
+                                ui.text(g).mono();
+                                ui.spacer();
+                                if ui.button("").icon(IconName::Trash).ghost().small().clicked() {
+                                    remove_idx = Some(i);
+                                }
+                            });
+                        }
+                        if let Some(i) = remove_idx {
+                            app.prefs.exclude_globs.remove(i);
+                            app.save_preferences();
+                        }
+                    });
+                });
+            }
+            SettingsSubTab::Privacy => {
+                ui.card().w_fill().children(|ui| {
+                    ui.heading("Zero Telemetry & Offline Guarantee");
+                    ui.alert("sweeprs collects zero usage analytics, sends zero network telemetry, and shows zero upsell ads.")
+                        .success();
+                    ui.text("• All rule packs execute strictly locally under SafetyPolicy bounds.");
+                    ui.text("• Quarantine manifests stay inside your user-scoped quarantine store.");
+                    ui.text("• Symlinks, junctions, NTFS reparse points, and cross-mount boundaries are refused.");
+                });
+            }
+            SettingsSubTab::Policy => {
+                ui.card().w_fill().children(|ui| {
+                    ui.heading("Effective SafetyPolicy Invariants");
+                    if let Some(boot) = &app.bootstrap {
+                        let p = &boot.effective_policy;
+                        ui.text(format!(
+                            "max_risk_tier: {} | require_quarantine_for_destructive: {} | allow_permanent_delete: {} | allow_symlinks: {} | allow_host_bridge: {}",
+                            p.max_risk_tier,
+                            p.require_quarantine_for_destructive,
+                            p.allow_permanent_delete,
+                            p.allow_symlinks,
+                            p.allow_host_bridge
+                        ))
+                        .mono()
+                        .text_sm();
+                        ui.text(format!(
+                            "max_bytes_per_run: {} | min_free_headroom: {}",
+                            format_bytes(p.max_bytes_per_run),
+                            format_bytes(p.min_free_headroom_bytes)
+                        ))
+                        .mono()
+                        .text_sm();
+                    }
+                    ui.text(format!("Preferences path: {}", app.prefs_path.display()))
+                        .mono()
+                        .text_sm()
+                        .muted();
+                });
+            }
+            SettingsSubTab::About => {
+                ui.card().w_fill().children(|ui| {
+                    ui.row().gap(16).items_center().children(|ui| {
+                        if let Some(mascot) = &app.mascot {
+                            ui.image(mascot).size(96.0, 96.0);
+                        }
+                        ui.column().w_fill().gap(4).children(|ui| {
+                            ui.title("sweeprs v0.1.0");
+                            ui.text("Open-source, safety-first CCleaner alternative built in pure Rust (`cpui`).")
+                                .muted();
+                            ui.text("Project Initiator & Lead Steward: sandikodev").font_bold();
+                            ui.text("License: MIT OR Apache-2.0 • Repository: https://github.com/sandikodev/sweeprs")
+                                .text_sm()
+                                .muted();
+                        });
+                    });
+                });
+            }
+        });
+    });
+}

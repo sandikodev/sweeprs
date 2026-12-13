@@ -1,0 +1,34 @@
+{
+  "version": "0.1.0",
+  "description": "Headless, agent-first, policy-gated cross-platform system cleaner (CLI, MCP, TUI).",
+  "homepage": "https://github.com/sandikodev/sweeprs",
+  "license": "MIT OR Apache-2.0",
+  "architecture": {
+    "64bit": {
+      "url": "https://github.com/sandikodev/sweeprs/releases/download/v0.1.0/sweeprs-v0.1.0-x86_64-pc-windows-msvc.zip",
+      "hash": "REPLACE_WITH_X86_64_PC_WINDOWS_MSVC_ZIP_SHA256"
+    }
+  },
+  "bin": [
+    "sweeprs.exe",
+    "sweeprs-tui.exe"
+  ],
+  "notes": [
+    "Starter Scoop manifest template: replace hash from SHA256SUMS.txt before publishing.",
+    "Remove 'sweeprs-tui.exe' from 'bin' if packaging CLI-only.",
+    "sweeprs defaults to AnalyzeOnly mode; system policy overrides use %APPDATA%\\sweeprs\\policy.toml or %ProgramData%\\sweeprs\\policy.toml."
+  ],
+  "checkver": {
+    "github": "https://github.com/sandikodev/sweeprs"
+  },
+  "autoupdate": {
+    "architecture": {
+      "64bit": {
+        "url": "https://github.com/sandikodev/sweeprs/releases/download/v$version/sweeprs-v$version-x86_64-pc-windows-msvc.zip"
+      }
+    },
+    "hash": {
+      "url": "$baseurl/SHA256SUMS.txt"
+    }
+  }
+}

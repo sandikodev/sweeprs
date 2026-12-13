@@ -1,0 +1,296 @@
+[pack]
+id = "common-editors-ide"
+title = "Common Text Editor and IDE Cache Cleanup Rules"
+description = "Cross-platform cache and aged log cleanup rules for text editors and IDEs (VS Code, Cursor, Neovim, Zed, JetBrains IDEs, Sublime Text) while strictly protecting user settings, keybindings, workspaces, plugins/extensions, SQLite state, and authentication tokens."
+version = "0.1.0"
+schema_version = 1
+license = "MIT OR Apache-2.0"
+maintainers = ["sweeprs-maintainers"]
+
+[[rules]]
+id = "common.editor.vscode-cache"
+title = "Visual Studio Code Editor Cache and Logs"
+description = "Cached renderer assets, V8 bytecode caches (CachedData), downloaded VSIX extension installers (CachedExtensionVSIXs), GPU shader caches, and session logs for Visual Studio Code. Strictly excludes settings, keybindings, workspaces, installed extensions, SQLite global/workspace state, and auth tokens."
+target_ids = ["linux", "mac_os", "windows_native", "windows_wsl"]
+family_tags = []
+abi_allowlist = []
+requires_privilege = "user"
+sandbox_compatible = true
+risk_tier = "safe"
+target_kind = "cache"
+paths = [
+  "${XDG_CONFIG_HOME}/Code/Cache",
+  "${XDG_CONFIG_HOME}/Code/CachedData",
+  "${XDG_CONFIG_HOME}/Code/CachedExtensionVSIXs",
+  "${XDG_CONFIG_HOME}/Code/GPUCache",
+  "${XDG_CONFIG_HOME}/Code/logs",
+  "${HOME}/.config/Code/Cache",
+  "${HOME}/.config/Code/CachedData",
+  "${HOME}/.config/Code/CachedExtensionVSIXs",
+  "${HOME}/.config/Code/GPUCache",
+  "${HOME}/.config/Code/logs",
+  "${HOME}/Library/Application Support/Code/Cache",
+  "${HOME}/Library/Application Support/Code/CachedData",
+  "${HOME}/Library/Application Support/Code/CachedExtensionVSIXs",
+  "${HOME}/Library/Application Support/Code/GPUCache",
+  "${HOME}/Library/Application Support/Code/logs",
+  "%APPDATA%\\Code\\Cache",
+  "%APPDATA%\\Code\\CachedData",
+  "%APPDATA%\\Code\\CachedExtensionVSIXs",
+  "%APPDATA%\\Code\\GPUCache",
+  "%APPDATA%\\Code\\logs",
+]
+exclude_globs = [
+  "settings.json",
+  "keybindings.json",
+  "snippets/**",
+  "*.code-workspace",
+  "*workspaceStorage*",
+  "*globalStorage*",
+  "*extensions*",
+  "*.sqlite*",
+  "*.db*",
+  "*state.vscdb*",
+  "*token*",
+  "*auth*",
+  "*credentials*",
+  "*.lock",
+  "*.lck",
+  "*.pid",
+  "*.sock",
+]
+min_age_hours = 72
+reversible = true
+advisory_only = false
+maintainers = ["sweeprs-maintainers"]
+verification_notes = "Starter baseline rule — pending CI container/VM conformance verification across target environments (targets VS Code cache/log subdirectories only while protecting settings, keybindings, workspaces, extensions, SQLite state, and auth tokens)."
+
+[[rules]]
+id = "common.editor.cursor-cache"
+title = "Cursor Editor Cache and Logs"
+description = "Cached renderer assets, V8 bytecode caches (CachedData), GPU shader caches, and session logs for Cursor. Strictly excludes user settings, keybindings, workspaces, extensions, SQLite state, and authentication tokens."
+target_ids = ["linux", "mac_os", "windows_native", "windows_wsl"]
+family_tags = []
+abi_allowlist = []
+requires_privilege = "user"
+sandbox_compatible = true
+risk_tier = "safe"
+target_kind = "cache"
+paths = [
+  "${XDG_CONFIG_HOME}/Cursor/Cache",
+  "${XDG_CONFIG_HOME}/Cursor/CachedData",
+  "${XDG_CONFIG_HOME}/Cursor/GPUCache",
+  "${XDG_CONFIG_HOME}/Cursor/logs",
+  "${HOME}/.config/Cursor/Cache",
+  "${HOME}/.config/Cursor/CachedData",
+  "${HOME}/.config/Cursor/GPUCache",
+  "${HOME}/.config/Cursor/logs",
+  "${HOME}/Library/Application Support/Cursor/Cache",
+  "${HOME}/Library/Application Support/Cursor/CachedData",
+  "${HOME}/Library/Application Support/Cursor/GPUCache",
+  "${HOME}/Library/Application Support/Cursor/logs",
+  "%APPDATA%\\Cursor\\Cache",
+  "%APPDATA%\\Cursor\\CachedData",
+  "%APPDATA%\\Cursor\\GPUCache",
+  "%APPDATA%\\Cursor\\logs",
+]
+exclude_globs = [
+  "settings.json",
+  "keybindings.json",
+  "snippets/**",
+  "*.code-workspace",
+  "*workspaceStorage*",
+  "*globalStorage*",
+  "*extensions*",
+  "*.sqlite*",
+  "*.db*",
+  "*state.vscdb*",
+  "*token*",
+  "*auth*",
+  "*credentials*",
+  "*.lock",
+  "*.lck",
+  "*.pid",
+  "*.sock",
+]
+min_age_hours = 72
+reversible = true
+advisory_only = false
+maintainers = ["sweeprs-maintainers"]
+verification_notes = "Starter baseline rule — pending CI container/VM conformance verification across target environments (targets Cursor cache/log subdirectories only while protecting settings, keybindings, workspaces, extensions, SQLite state, and auth tokens)."
+
+[[rules]]
+id = "common.editor.neovim-logs"
+title = "Neovim Aged State Logs and Temporary Swap Artifacts"
+description = "Aged Neovim state logs, old swap leftovers, and temporary shada artifacts under XDG_STATE_HOME/nvim and nvim-data. Strictly excludes Vim/Lua configuration scripts, shada databases, lazy.nvim plugins, Mason toolchains, and SQLite/auth state."
+target_ids = ["linux", "mac_os", "windows_native", "windows_wsl"]
+family_tags = []
+abi_allowlist = []
+requires_privilege = "user"
+sandbox_compatible = true
+risk_tier = "safe"
+target_kind = "log"
+paths = [
+  "${XDG_STATE_HOME}/nvim",
+  "${HOME}/.local/state/nvim",
+  "%LOCALAPPDATA%\\nvim-data",
+]
+exclude_globs = [
+  "*.vim",
+  "*.lua",
+  "*shada*",
+  "lazy/**",
+  "mason/**",
+  "site/**",
+  "undo/**",
+  "sessions/**",
+  "*settings*",
+  "*keybindings*",
+  "*workspace*",
+  "*.sqlite*",
+  "*.db*",
+  "*token*",
+  "*auth*",
+  "*credentials*",
+  "*.lock",
+  "*.lck",
+  "*.pid",
+  "*.sock",
+]
+min_age_hours = 72
+reversible = true
+advisory_only = false
+maintainers = ["sweeprs-maintainers"]
+verification_notes = "Starter baseline rule — pending CI container/VM conformance verification across target environments (targets aged Neovim state logs/temp files while excluding *.vim, *.lua, *shada*, lazy/**, mason/**, SQLite state, and auth tokens)."
+
+[[rules]]
+id = "common.editor.zed-cache"
+title = "Zed Editor Cache and Logs"
+description = "Cached language-server artifacts, extension caches, and aged session logs for Zed across Linux and macOS. Strictly excludes user settings, keymaps, workspaces, installed extensions, SQLite databases, and auth tokens."
+target_ids = ["linux", "mac_os"]
+family_tags = []
+abi_allowlist = []
+requires_privilege = "user"
+sandbox_compatible = true
+risk_tier = "safe"
+target_kind = "cache"
+paths = [
+  "${XDG_CACHE_HOME}/zed",
+  "${HOME}/.cache/zed",
+  "${HOME}/.local/share/zed/logs",
+  "${HOME}/Library/Caches/dev.zed.Zed",
+  "${HOME}/Library/Logs/Zed",
+]
+exclude_globs = [
+  "*settings*",
+  "*keymap*",
+  "*keybindings*",
+  "*workspace*",
+  "*extensions*",
+  "*plugins*",
+  "*.sqlite*",
+  "*.db*",
+  "*token*",
+  "*auth*",
+  "*credentials*",
+  "*.lock",
+  "*.lck",
+  "*.pid",
+  "*.sock",
+]
+min_age_hours = 72
+reversible = true
+advisory_only = false
+maintainers = ["sweeprs-maintainers"]
+verification_notes = "Starter baseline rule — pending CI container/VM conformance verification on Linux and macOS (targets Zed cache and log directories while excluding settings, keymaps, workspaces, extensions, SQLite state, and auth tokens)."
+
+[[rules]]
+id = "common.editor.jetbrains-cache"
+title = "JetBrains IDE Caches and Indexes"
+description = "Regenerable IDE caches, index snapshots, and temporary artifacts for JetBrains IDEs (IntelliJ IDEA, RustRover, PyCharm, CLion, WebStorm, GoLand). Excludes IDE settings, keymaps, workspaces, plugins, SQLite state, licenses, and auth tokens."
+target_ids = ["linux", "mac_os", "windows_native", "windows_wsl"]
+family_tags = []
+abi_allowlist = []
+requires_privilege = "user"
+sandbox_compatible = true
+risk_tier = "safe"
+target_kind = "cache"
+paths = [
+  "${XDG_CACHE_HOME}/JetBrains",
+  "${HOME}/.cache/JetBrains",
+  "${HOME}/Library/Caches/JetBrains",
+  "%LOCALAPPDATA%\\JetBrains",
+]
+exclude_globs = [
+  "*settings*",
+  "*options*",
+  "*keymaps*",
+  "*keybindings*",
+  "*workspace*",
+  "*plugins*",
+  "*extensions*",
+  "Toolbox/**",
+  "*.key",
+  "*.lic",
+  "*.sqlite*",
+  "*.db*",
+  "*token*",
+  "*auth*",
+  "*credentials*",
+  "*.lock",
+  "*.lck",
+  "*.pid",
+  "*.sock",
+]
+min_age_hours = 72
+reversible = true
+advisory_only = false
+maintainers = ["sweeprs-maintainers"]
+verification_notes = "Starter baseline rule — pending CI container/VM conformance verification across target environments (targets JetBrains cache directories while protecting settings, keymaps, workspaces, plugins, SQLite state, licenses, and auth tokens)."
+
+[[rules]]
+id = "common.editor.sublime-cache"
+title = "Sublime Text Cache and Symbol Index"
+description = "Syntax highlight caches and symbol index databases maintained by Sublime Text 3/4. Excludes Sublime user settings, keymaps, workspaces, sessions, installed packages/plugins, SQLite state, and auth tokens."
+target_ids = ["linux", "mac_os", "windows_native"]
+family_tags = []
+abi_allowlist = []
+requires_privilege = "user"
+sandbox_compatible = true
+risk_tier = "safe"
+target_kind = "cache"
+paths = [
+  "${XDG_CACHE_HOME}/sublime-text",
+  "${HOME}/.cache/sublime-text",
+  "${HOME}/.cache/sublime-text-3",
+  "${HOME}/Library/Caches/com.sublimetext.4",
+  "${HOME}/Library/Caches/com.sublimetext.3",
+  "%LOCALAPPDATA%\\Sublime Text\\Cache",
+  "%LOCALAPPDATA%\\Sublime Text\\Index",
+  "%LOCALAPPDATA%\\Sublime Text 3\\Cache",
+  "%LOCALAPPDATA%\\Sublime Text 3\\Index",
+]
+exclude_globs = [
+  "*.sublime-settings",
+  "*.sublime-keymap",
+  "*.sublime-workspace",
+  "*.sublime-session",
+  "*Installed Packages*",
+  "*Packages*",
+  "*plugins*",
+  "*extensions*",
+  "*.sqlite*",
+  "*.db*",
+  "*token*",
+  "*auth*",
+  "*credentials*",
+  "*.lock",
+  "*.lck",
+  "*.pid",
+  "*.sock",
+]
+min_age_hours = 72
+reversible = true
+advisory_only = false
+maintainers = ["sweeprs-maintainers"]
+verification_notes = "Starter baseline rule — pending CI container/VM conformance verification across target environments (targets Sublime Text Cache/Index directories while excluding settings, keymaps, workspaces, sessions, packages, SQLite state, and auth tokens)."

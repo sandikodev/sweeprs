@@ -1,0 +1,44 @@
+# Background Rust code checker & hot-reload runner (https://dystroy.org/bacon/)
+# Usage:
+#   bacon              # default: workspace check
+#   bacon test         # watch & run workspace tests
+#   bacon clippy       # watch & run clippy
+#   bacon gui-check    # watch & check apps/sweeprs-gui
+#   bacon gui-run      # watch & run apps/sweeprs-gui (auto-restarts on save)
+
+default_job = "check"
+
+[jobs.check]
+command = ["cargo", "check", "--workspace", "--all-targets"]
+need_stdout = false
+
+[jobs.test]
+command = ["cargo", "test", "--workspace"]
+need_stdout = false
+
+[jobs.clippy]
+command = ["cargo", "clippy", "--workspace", "--all-targets"]
+need_stdout = false
+
+[jobs.gui-check]
+command = ["cargo", "check", "--manifest-path", "apps/sweeprs-gui/Cargo.toml"]
+need_stdout = false
+
+[jobs.gui-run]
+command = ["cargo", "run", "--manifest-path", "apps/sweeprs-gui/Cargo.toml"]
+need_stdout = true
+allow_warnings = true
+kill_then_restart = true
+background = false
+on_change_strategy = "kill_then_restart"
+
+[jobs.cli-profile]
+command = ["cargo", "run", "-p", "sweeprs-cli", "--", "profile"]
+need_stdout = true
+allow_warnings = true
+
+[keybindings]
+g = "job:gui-run"
+c = "job:check"
+t = "job:test"
+l = "job:clippy"

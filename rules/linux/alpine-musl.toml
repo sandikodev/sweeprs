@@ -1,0 +1,73 @@
+[pack]
+id = "linux-alpine-musl"
+title = "Alpine Linux and musl Cleanup Rules"
+description = "Cleanup rules tailored to Alpine Linux and musl libc environments (OpenRC and containers), covering apk package caches, user caches, and rotated logs."
+version = "0.1.0"
+schema_version = 1
+license = "MIT OR Apache-2.0"
+maintainers = ["sweeprs-maintainers"]
+
+[[rules]]
+id = "linux.alpine.apk-cache"
+title = "APK Package Index and Archive Cache"
+description = "Cached .apk packages stored in /var/cache/apk when apk caching is enabled on musl systems. Preserves lockfiles and active APKINDEX tarballs unless aged."
+platforms = ["linux"]
+distro_families = ["alpine"]
+libc_allowlist = ["musl"]
+requires_privilege = "root"
+sandbox_compatible = true
+risk_tier = "safe"
+target_kind = "package_cache"
+paths = ["/var/cache/apk"]
+exclude_globs = ["*.lock", "installed", "APKINDEX.*.tar.gz"]
+min_age_hours = 24
+reversible = true
+advisory_only = false
+maintainers = ["sweeprs-maintainers"]
+verification_notes = "Starter baseline rule — pending CI container/VM conformance verification on target Alpine/musl environment (designed to preserve lockfiles and active APKINDEX tarballs while quarantining aged .apk files)."
+
+[[rules]]
+id = "linux.alpine.user-cache"
+title = "Alpine User Fontconfig and Thumbnail Caches"
+description = "User-level fontconfig and thumbnail caches on Alpine Linux workstations and containers. Regenerated automatically on demand."
+platforms = ["linux"]
+distro_families = ["alpine"]
+libc_allowlist = ["musl"]
+requires_privilege = "user"
+sandbox_compatible = true
+risk_tier = "safe"
+target_kind = "cache"
+paths = [
+  "${XDG_CACHE_HOME}/fontconfig",
+  "${HOME}/.cache/fontconfig",
+  "${XDG_CACHE_HOME}/thumbnails",
+  "${HOME}/.cache/thumbnails",
+]
+exclude_globs = ["*.lock", "*.tmp", "*.pid"]
+min_age_hours = 168
+reversible = true
+advisory_only = false
+maintainers = ["sweeprs-maintainers"]
+verification_notes = "Starter baseline rule — pending CI container/VM conformance verification on target Alpine/musl environment (designed to quarantine aged user fontconfig and thumbnail caches)."
+
+[[rules]]
+id = "linux.alpine.openrc-rotated-logs"
+title = "Alpine OpenRC Rotated Service Logs"
+description = "Rotated syslog and apk log archives under /var/log on Alpine/OpenRC hosts, strictly excluding active logs (/var/log/messages, /var/log/rc.log) and /run/openrc."
+platforms = ["linux"]
+distro_families = ["alpine"]
+libc_allowlist = ["musl"]
+requires_privilege = "root"
+sandbox_compatible = false
+risk_tier = "moderate"
+target_kind = "log"
+paths = [
+  "/var/log/messages.*",
+  "/var/log/apk.log.*",
+]
+exclude_globs = ["*.lock", "*.pid", "rc.log", "messages", "apk.log"]
+min_age_hours = 336
+reversible = true
+advisory_only = false
+maintainers = ["sweeprs-maintainers"]
+verification_notes = "Starter baseline rule — pending CI container/VM conformance verification on target Alpine/OpenRC environment (designed to preserve active logs and /run/openrc while quarantining rotated archives)."

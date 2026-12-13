@@ -1,0 +1,28 @@
+# Architectural node ownership for community PR routing.
+# See ARCHITECTURE.md, AGENTS.md, and docs/COMMUNITY_DISCUSSIONS.md.
+
+# Core domain & safety invariants (strict review required)
+/crates/sweeprs-core/       @sandikodev
+/AGENTS.md                  @sandikodev
+/ARCHITECTURE.md            @sandikodev
+/docs/adr/                  @sandikodev
+
+# Platform adapters & OS guards
+/crates/sweeprs-platform/   @sandikodev
+
+# Declarative rule packs & schema
+/rules/                     @sandikodev
+/schemas/                   @sandikodev
+/crates/sweeprs-rules/      @sandikodev
+
+# User & agent surfaces
+/crates/sweeprs-cli/        @sandikodev
+/crates/sweeprs-tui/        @sandikodev
+/crates/sweeprs-mcp/        @sandikodev
+/crates/sweeprs-gui-core/   @sandikodev
+/apps/sweeprs-gui/          @sandikodev
+
+# Packaging, scripts & docs
+/packaging/                 @sandikodev
+/scripts/                   @sandikodev
+/docs/                      @sandikodev

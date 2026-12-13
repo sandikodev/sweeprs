@@ -1,0 +1,493 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+env:
+  CARGO_TERM_COLOR: always
+  RUSTFLAGS: -D warnings
+
+jobs:
+  rust-matrix:
+    name: Rust (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: linux-gnu
+            os: ubuntu-latest
+            target: ""
+            musl: false
+          - name: linux-musl
+            os: ubuntu-latest
+            target: x86_64-unknown-linux-musl
+            musl: true
+          - name: macos
+            os: macos-latest
+            target: ""
+            musl: false
+          - name: windows-msvc
+            os: windows-latest
+            target: ""
+            musl: false
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust stable toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+          targets: ${{ matrix.target }}
+
+      - name: Cache Cargo artifacts
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.name }}
+
+      - name: Install musl C toolchain
+        if: matrix.musl
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y musl-tools
+
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+
+      - name: Run Clippy
+        shell: bash
+        run: |
+          if [ -n "${{ matrix.target }}" ]; then
+            cargo clippy --workspace --all-targets --target "${{ matrix.target }}" -- -D warnings
+          else
+            cargo clippy --workspace --all-targets -- -D warnings
+          fi
+
+      - name: Run workspace tests
+        shell: bash
+        run: |
+          if [ -n "${{ matrix.target }}" ]; then
+            cargo test --workspace --target "${{ matrix.target }}"
+          else
+            cargo test --workspace
+          fi
+
+      - name: Verify CATALOG.md matches sweeprs rules catalog
+        id: catalog-sync-check
+        if: matrix.name == 'linux-gnu'
+        shell: bash
+        run: |
+          cargo run -q --locked -p sweeprs-cli -- rules catalog --rules-dir rules --format markdown | diff -u CATALOG.md -
+          cargo run -q --locked -p sweeprs-cli -- rules catalog --format markdown | diff -u CATALOG.md -
+
+  vendor-free-core-check:
+    name: Vendor-Free Core Boundary Check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Verify sweeprs-core purity and forbidden vendor identifiers
+        shell: python3 {0}
+        run: |
+          import pathlib
+          import re
+          import sys
+          import tomllib
+
+          core_dir = pathlib.Path("crates/sweeprs-core")
+          lib_rs = core_dir / "src" / "lib.rs"
+          if "#![forbid(unsafe_code)]" not in lib_rs.read_text(encoding="utf-8"):
+              print("ERROR: crates/sweeprs-core/src/lib.rs must declare #![forbid(unsafe_code)]", file=sys.stderr)
+              sys.exit(1)
+
+          cargo_toml = tomllib.loads((core_dir / "Cargo.toml").read_text(encoding="utf-8"))
+          deps = set(cargo_toml.get("dependencies", {}).keys()) | set(cargo_toml.get("dev-dependencies", {}).keys())
+          forbidden_deps = {
+              "sweeprs-rules",
+              "sweeprs-platform",
+              "sweeprs-mcp",
+              "sweeprs-cli",
+              "sweeprs-tui",
+              "sweeprs-gui-core",
+              "tauri",
+              "tokio",
+          }
+          bad_deps = sorted(deps & forbidden_deps)
+          if bad_deps:
+              print(f"ERROR: crates/sweeprs-core/Cargo.toml contains forbidden dependencies: {bad_deps}", file=sys.stderr)
+              sys.exit(1)
+
+          forbidden = [
+              "wsl",
+              "termux",
+              "macos",
+              "mac_os",
+              "android",
+              "windows",
+              "vhdx",
+              "apt",
+              "pacman",
+              "ntfs",
+              "reparse",
+              "linux",
+              "homebrew",
+              "xcode",
+              "tcc",
+              "docker",
+              "podman",
+              "tauri",
+              "tray",
+          ]
+          token_pattern = re.compile(
+              r"(?<![a-z0-9])(" + "|".join(re.escape(w) for w in forbidden) + r")(?![a-z0-9])",
+              re.IGNORECASE,
+          )
+          camel_split = re.compile(r"[A-Z]?[a-z]+|[A-Z]+(?=[A-Z]|$)|[0-9]+")
+
+          violations = []
+          for rs_file in sorted((core_dir / "src").rglob("*.rs")):
+              text = rs_file.read_text(encoding="utf-8")
+              for lineno, line in enumerate(text.splitlines(), start=1):
+                  for match in token_pattern.finditer(line):
+                      violations.append(f"{rs_file}:{lineno}: forbidden token '{match.group(1)}' in: {line.strip()}")
+                  for ident in re.findall(r"[A-Za-z_][A-Za-z0-9_]*", line):
+                      parts = [p.lower() for p in camel_split.findall(ident)]
+                      for part in parts:
+                          if part in forbidden:
+                              violations.append(f"{rs_file}:{lineno}: forbidden sub-identifier '{part}' in '{ident}'")
+
+          if violations:
+              print("ERROR: Vendor-specific identifiers detected in crates/sweeprs-core/src/:", file=sys.stderr)
+              for v in violations:
+                  print(f"  {v}", file=sys.stderr)
+              sys.exit(1)
+
+          print("OK: crates/sweeprs-core/src/ is vendor-free and #![forbid(unsafe_code)].")
+
+  rules-and-docs-check:
+    name: Rules Schema & Markdown Links Check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install jsonschema validator
+        run: python -m pip install --no-cache-dir jsonschema
+
+      - name: Validate TOML rule packs against schemas/rule.schema.json
+        shell: python {0}
+        run: |
+          import json
+          import pathlib
+          import sys
+          import tomllib
+          from jsonschema import Draft202012Validator
+
+          schema_path = pathlib.Path("schemas/rule.schema.json")
+          schema = json.loads(schema_path.read_text(encoding="utf-8"))
+          Draft202012Validator.check_schema(schema)
+          validator = Draft202012Validator(schema)
+
+          rule_files = sorted(pathlib.Path("rules").rglob("*.toml"))
+          if not rule_files:
+              print("ERROR: no rules/**/*.toml files found", file=sys.stderr)
+              sys.exit(1)
+
+          seen_packs = {}
+          seen_rules = {}
+          errors = []
+
+          for path in rule_files:
+              try:
+                  data = tomllib.loads(path.read_text(encoding="utf-8"))
+              except Exception as exc:
+                  errors.append(f"{path}: TOML parse error: {exc}")
+                  continue
+
+              for err in sorted(validator.iter_errors(data), key=lambda e: list(e.path)):
+                  loc = ".".join(str(p) for p in err.path) or "<root>"
+                  errors.append(f"{path} [{loc}]: {err.message}")
+
+              pack_id = data.get("pack", {}).get("id")
+              if pack_id:
+                  if pack_id in seen_packs:
+                      errors.append(f"{path}: duplicate pack.id '{pack_id}' (already in {seen_packs[pack_id]})")
+                  seen_packs[pack_id] = str(path)
+
+              for rule in data.get("rules", []):
+                  rid = rule.get("id")
+                  if rid:
+                      if rid in seen_rules:
+                          errors.append(f"{path}: duplicate rule id '{rid}' (already in {seen_rules[rid]})")
+                      seen_rules[rid] = str(path)
+
+          if errors:
+              print("ERROR: Rule pack validation failed:", file=sys.stderr)
+              for err in errors:
+                  print(f"  {err}", file=sys.stderr)
+              sys.exit(1)
+
+          print(f"OK: Validated {len(rule_files)} rule pack(s) and {len(seen_rules)} rule(s) against {schema_path}.")
+
+      - name: Validate relative markdown links
+        shell: python {0}
+        run: |
+          import pathlib
+          import re
+          import sys
+
+          md_files = (
+              sorted(pathlib.Path(".").glob("*.md"))
+              + sorted(pathlib.Path("docs").rglob("*.md"))
+              + sorted(pathlib.Path("skills").glob("*/SKILL.md"))
+              + sorted(pathlib.Path("packaging").rglob("*.md"))
+              + sorted(pathlib.Path("apps").rglob("*.md"))
+          )
+
+          link_re = re.compile(r"!?\[[^\]]*\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
+          skip_prefixes = ("http://", "https://", "mailto:", "sweeprs://", "#")
+          broken = []
+
+          for md_path in md_files:
+              in_fence = False
+              for lineno, line in enumerate(md_path.read_text(encoding="utf-8").splitlines(), start=1):
+                  stripped = line.lstrip()
+                  if stripped.startswith("```") or stripped.startswith("~~~"):
+                      in_fence = not in_fence
+                      continue
+                  if in_fence:
+                      continue
+
+                  # Strip inline code spans so template/example links in backticks are not misparsed.
+                  cleaned = re.sub(r"`[^`]*`", "", line)
+                  for match in link_re.finditer(cleaned):
+                      target = match.group(1).strip("<>")
+                      if any(target.startswith(p) for p in skip_prefixes):
+                          continue
+                      rel_part = target.split("#", 1)[0]
+                      if not rel_part:
+                          continue
+                      resolved = (md_path.parent / rel_part).resolve()
+                      if not resolved.exists():
+                          broken.append(f"{md_path}:{lineno}: broken link '{target}' -> {resolved}")
+
+          if broken:
+              print("ERROR: Broken relative markdown links found:", file=sys.stderr)
+              for item in broken:
+                  print(f"  {item}", file=sys.stderr)
+              sys.exit(1)
+
+          print(f"OK: Checked relative links across {len(md_files)} markdown file(s).")
+
+      - name: Validate packaging & GUI config JSON/TOML/XML syntax
+        shell: python {0}
+        run: |
+          import json
+          import pathlib
+          import tomllib
+          import xml.etree.ElementTree as ET
+
+          json_files = [
+              pathlib.Path("packaging/scoop/sweeprs.json.example"),
+              pathlib.Path("apps/sweeprs-gui/package.json"),
+              pathlib.Path("apps/sweeprs-gui/src-tauri/tauri.conf.json"),
+              pathlib.Path("apps/sweeprs-gui/src-tauri/capabilities/default.json"),
+          ]
+          for path in json_files:
+              json.loads(path.read_text(encoding="utf-8"))
+
+          toml_files = [
+              pathlib.Path("Cargo.toml"),
+              pathlib.Path("apps/sweeprs-gui/src-tauri/Cargo.toml"),
+              pathlib.Path("packaging/enterprise/policy.toml.example"),
+          ]
+          for path in toml_files:
+              tomllib.loads(path.read_text(encoding="utf-8"))
+
+          ET.fromstring(pathlib.Path("packaging/chocolatey/sweeprs.nuspec.example").read_text(encoding="utf-8"))
+          print("OK: Validated packaging and GUI JSON/TOML/XML manifests.")
+
+  supply-chain:
+    name: Supply-Chain Policy (cargo-deny & Cargo.lock)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust stable toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Verify Cargo.lock is in sync
+        run: cargo check --workspace --locked
+
+      - name: Enforce deny.toml policy
+        uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          command: check
+
+  build-musl-cli:
+    name: Build Static Linux musl Binary
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust stable toolchain with musl target
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-unknown-linux-musl
+
+      - name: Cache Cargo artifacts
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: musl-conformance
+
+      - name: Install musl C toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y musl-tools
+
+      - name: Build static sweeprs binary
+        run: cargo build --release --locked --target x86_64-unknown-linux-musl -p sweeprs-cli
+
+      - name: Upload static binary artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: sweeprs-linux-musl
+          path: target/x86_64-unknown-linux-musl/release/sweeprs
+          retention-days: 1
+
+  container-conformance:
+    name: Container Conformance (${{ matrix.image }})
+    needs: build-musl-cli
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - image: debian:bookworm-slim
+            expected_family: debian
+            expected_abi: gnu
+            distro_rule: linux.debian.user-thumbnails
+            distro_cache_rel: .cache/thumbnails
+          - image: alpine:latest
+            expected_family: alpine
+            expected_abi: musl
+            distro_rule: linux.alpine.user-cache
+            distro_cache_rel: .cache/fontconfig
+          - image: fedora:latest
+            expected_family: fedora
+            expected_abi: gnu
+            distro_rule: linux.fedora.silverblue-user-cache
+            distro_cache_rel: .cache/thumbnails
+          - image: archlinux:latest
+            expected_family: arch
+            expected_abi: gnu
+            distro_rule: linux.arch.yay-cache
+            distro_cache_rel: .cache/yay
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download static sweeprs binary
+        uses: actions/download-artifact@v4
+        with:
+          name: sweeprs-linux-musl
+          path: dist
+
+      - name: Run container CLI conformance checks against /tmp/sweeprs-fixture
+        env:
+          CONTAINER_IMAGE: ${{ matrix.image }}
+          EXPECTED_FAMILY: ${{ matrix.expected_family }}
+          EXPECTED_ABI: ${{ matrix.expected_abi }}
+          DISTRO_RULE: ${{ matrix.distro_rule }}
+          DISTRO_CACHE_REL: ${{ matrix.distro_cache_rel }}
+        run: |
+          chmod +x dist/sweeprs
+          docker run --rm \
+            -v "$PWD/dist/sweeprs:/usr/local/bin/sweeprs:ro" \
+            -v "$PWD/rules:/workspace/rules:ro" \
+            -e "EXPECTED_FAMILY=$EXPECTED_FAMILY" \
+            -e "EXPECTED_ABI=$EXPECTED_ABI" \
+            -e "DISTRO_RULE=$DISTRO_RULE" \
+            -e "DISTRO_CACHE_REL=$DISTRO_CACHE_REL" \
+            "$CONTAINER_IMAGE" sh -eu -c '
+              FIXTURE=/tmp/sweeprs-fixture
+              rm -rf "$FIXTURE"
+              mkdir -p "$FIXTURE/home/.cache/pip" "$FIXTURE/home/$DISTRO_CACHE_REL" "$FIXTURE/tmp" "$FIXTURE/quarantine"
+              export HOME="$FIXTURE/home"
+              export XDG_CACHE_HOME="$FIXTURE/home/.cache"
+              export XDG_DATA_HOME="$FIXTURE/home/.local/share"
+              export TMPDIR="$FIXTURE/tmp"
+
+              # 1. Profile detection inside container
+              sweeprs --output json profile > "$FIXTURE/profile.json"
+              grep -q "\"target_id\": \"linux\"" "$FIXTURE/profile.json"
+              grep -q "\"boundary\": \"container\"" "$FIXTURE/profile.json"
+              grep -q "\"abi\": \"$EXPECTED_ABI\"" "$FIXTURE/profile.json"
+              grep -q "\"$EXPECTED_FAMILY\"" "$FIXTURE/profile.json"
+
+              # 2. Embedded and repository rule pack validation
+              sweeprs --output json rules validate > "$FIXTURE/rules-embedded.json"
+              grep -q "\"valid\": true" "$FIXTURE/rules-embedded.json"
+              sweeprs --output json rules validate --path /workspace/rules > "$FIXTURE/rules-repo.json"
+              grep -q "\"valid\": true" "$FIXTURE/rules-repo.json"
+
+              # 3. Synthetic aged cache fixtures + lockfiles
+              PIP_CACHE="$FIXTURE/home/.cache/pip/wheel.whl"
+              PIP_LOCK="$FIXTURE/home/.cache/pip/active.lock"
+              DISTRO_CACHE="$FIXTURE/home/$DISTRO_CACHE_REL/cached.bin"
+              DISTRO_LOCK="$FIXTURE/home/$DISTRO_CACHE_REL/active.lock"
+              printf "synthetic-pip-wheel\n" > "$PIP_CACHE"
+              printf "active-lock\n" > "$PIP_LOCK"
+              printf "synthetic-distro-cache\n" > "$DISTRO_CACHE"
+              printf "active-lock\n" > "$DISTRO_LOCK"
+              touch -t 202001010000 "$PIP_CACHE" "$PIP_LOCK" "$DISTRO_CACHE" "$DISTRO_LOCK"
+
+              # 4. Two-phase scan -> digest -> quarantine apply -> restore
+              sweeprs --output json scan \
+                --max-risk safe \
+                --rule-id common.pip.cache \
+                --rule-id "$DISTRO_RULE" \
+                --quarantine-dir "$FIXTURE/quarantine" \
+                --out-plan "$FIXTURE/plan.json" > /dev/null
+
+              grep -q "\"rule_id\": \"common.pip.cache\"" "$FIXTURE/plan.json"
+              grep -q "\"rule_id\": \"$DISTRO_RULE\"" "$FIXTURE/plan.json"
+
+              DIGEST=$(sed -n "s/.*\"plan_digest\": *\"\([^\"]*\)\".*/\1/p" "$FIXTURE/plan.json" | head -n 1)
+              test -n "$DIGEST"
+
+              sweeprs --output json apply \
+                --plan-file "$FIXTURE/plan.json" \
+                --digest "$DIGEST" \
+                --mode quarantine \
+                --quarantine-dir "$FIXTURE/quarantine" > "$FIXTURE/report.json"
+
+              test ! -e "$PIP_CACHE"
+              test ! -e "$DISTRO_CACHE"
+              test -f "$PIP_LOCK"
+              test -f "$DISTRO_LOCK"
+
+              ENTRY_IDS=$(sed -n "s/.*\"quarantine_entry_id\": *\"\([^\"]*\)\".*/\1/p" "$FIXTURE/report.json")
+              test -n "$ENTRY_IDS"
+              for ENTRY_ID in $ENTRY_IDS; do
+                sweeprs --output json quarantine restore "$ENTRY_ID" --quarantine-dir "$FIXTURE/quarantine" > /dev/null
+              done
+
+              test -f "$PIP_CACHE"
+              test -f "$DISTRO_CACHE"
+              test -f "$PIP_LOCK"
+              test -f "$DISTRO_LOCK"
+            '

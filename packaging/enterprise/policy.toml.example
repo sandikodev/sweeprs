@@ -1,0 +1,53 @@
+# STARTER TEMPLATE — Enterprise PolicyOverride configuration (`policy.toml`)
+#
+# Matches `sweeprs_core::PolicyOverride` (`CURRENT_SCHEMA_VERSION = 1`).
+# Deploy to your OS system policy path (or pass explicitly via `--policy-file`):
+#   - Linux / WSL:      /etc/sweeprs/policy.toml
+#   - macOS:            /Library/Application Support/sweeprs/policy.toml (or /etc/sweeprs/policy.toml)
+#   - Windows Native:   C:\ProgramData\sweeprs\policy.toml
+#   - Android (Termux): $PREFIX/etc/sweeprs/policy.toml
+#
+# Discovery precedence:
+#   1. Explicit `--policy-file <PATH>` CLI/MCP argument (skips discovery).
+#   2. First existing file in `default_system_policy_paths` (user config dirs are checked
+#      before system directories; managed wrappers should pass `--policy-file` explicitly
+#      when enforcing non-overridable fleet policy).
+
+# Required schema version (must be 1).
+schema_version = 1
+
+# Upper RiskTier ceiling permitted on `scan` and `apply` ("safe" | "moderate" | "caution" | "destructive").
+max_risk_tier = "moderate"
+
+# Maximum cumulative bytes permitted per `apply` run (default: 10 GiB = 10737418240).
+max_bytes_per_run = 5368709120
+
+# Minimum free space headroom preserved on the quarantine volume before staging (default: 64 MiB = 67108864).
+min_free_headroom_bytes = 67108864
+
+# Require reversible quarantine staging; disable direct permanent deletion across fleet hosts.
+allow_permanent_delete = false
+
+# Keep host-bridge mounts (e.g., WSL /mnt/<drive>) blocked under IsolatedGuest boundaries.
+allow_host_bridge = false
+
+# Restrict PrivilegedOverride sessions unless explicitly authorized.
+allow_privileged_override = false
+
+# Enforce TargetProfile.confined_roots (e.g., Termux $PREFIX / $HOME sandboxes).
+enforce_confined_roots = true
+
+# Enforce read-only system root protection on immutable OSes (/usr, /ostree, /nix/store, /sysroot).
+enforce_immutable_protection = true
+
+# Additional paths appended to SafetyPolicy.protected_prefixes (never replaces built-in protections).
+extra_protected_prefixes = [
+  # "/srv/production-data",
+  # "D:\\Backups",
+]
+
+# Optional quarantine staging root override (leave commented to use per-user XDG/LOCALAPPDATA default).
+# quarantine_dir = "/var/lib/sweeprs/quarantine"
+
+# Optional maximum total byte budget enforced by QuarantineManager::new_with_budget.
+quarantine_max_total_bytes = 10737418240

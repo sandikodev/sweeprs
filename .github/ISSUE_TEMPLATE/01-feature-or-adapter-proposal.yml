@@ -1,0 +1,68 @@
+name: Feature or Platform Adapter Proposal
+description: Propose a core invariant (ADR required), platform adapter, CLI/MCP/TUI feature, skill, or packaging track.
+title: "[Proposal]: "
+labels: ["enhancement", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for proposing an improvement to `sweeprs`!
+        Before submitting, please review `docs/IDEAS_AND_PROPOSALS.md`, `AGENTS.md`, and `docs/ENGINEERING_PLAYBOOK.md` to confirm the right architectural layer.
+        - If you only want to add cleanup paths or advisories, use the **Rule Pack Submission** template instead.
+        - Changes to `crates/sweeprs-core` require an Architecture Decision Record (`docs/adr/`).
+
+  - type: dropdown
+    id: layer
+    attributes:
+      label: Target Architectural Layer
+      description: Route your proposal to the lowest layer that cleanly solves the problem.
+      options:
+        - "Core Invariant (`crates/sweeprs-core` — ADR required)"
+        - "Platform Adapter (`crates/sweeprs-platform`)"
+        - "Frontend: CLI / MCP / TUI (`crates/sweeprs-{cli,mcp,tui}`)"
+        - "Agent Skill / Policy (`skills/`, `policy.toml`)"
+        - "Distribution & Packaging (`packaging/` — planned track)"
+        - "Documentation / Governance (`docs/`)"
+    validations:
+      required: true
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem Statement & Motivation
+      description: What operational gap, platform quirk, or user/agent workflow does this address?
+      placeholder: Describe the concrete problem and why existing rules/adapters/flags do not cover it.
+    validations:
+      required: true
+
+  - type: textarea
+    id: design
+    attributes:
+      label: Proposed Design & Boundary Fit
+      description: Describe the proposed types, traits, flags, or adapter behavior. Confirm how `sweeprs-core` remains vendor-free and how `scan`/`apply` symmetry is preserved.
+      placeholder: Outline the design and explain why it belongs in the selected layer rather than a declarative rule or another crate.
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: invariants
+    attributes:
+      label: Architectural & Supply-Chain Pre-Checks
+      options:
+        - label: I checked `docs/IDEAS_AND_PROPOSALS.md` and `docs/ROADMAP.md` to confirm this fits project scope (e.g., no Windows Registry cleaner, no `tokio`/async runtime).
+          required: true
+        - label: Does NOT introduce OS/vendor names or `unsafe` into `crates/sweeprs-core/src/`.
+          required: true
+        - label: Does NOT introduce new external crates incompatible with `deny.toml` or sync-first design.
+          required: true
+        - label: If targeting `sweeprs-core`, I am prepared to author an ADR in `docs/adr/`.
+          required: false
+
+  - type: textarea
+    id: verification
+    attributes:
+      label: Verification Plan
+      description: How will this proposal be tested (unit tests, mock `PlatformAdapter` / `CommandRunner`, container conformance, or live OS/device runs)?
+      placeholder: List concrete test commands or target environments.
+    validations:
+      required: true
