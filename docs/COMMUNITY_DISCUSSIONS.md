@@ -98,6 +98,48 @@ A common failure mode in multi-frontend systems tools is chasing **mechanical 1:
 
 ---
 
+### RFC-007: User-Context-First Copy & Mascot Roster (Presentation Only)
+
+- **Current State:** [MASCOT_AND_COMMUNITY.md](MASCOT_AND_COMMUNITY.md) records the agreed direction:
+  users buy relief in their own device context (a full Windows laptop drive, a creator desktop's
+  caches and duplicates, a developer machine's reproducible artifacts, a Termux phone's scarce
+  storage, a server's logs), not internal mechanism names. Today only Sweepy exists as a drawn
+  character (pose variants in `apps/sweeprs-gui/assets/`, ANSI art in
+  `crates/sweeprs-tui/src/mascot.rs`); GUI copy still leads with mechanism vocabulary in places
+  (e.g. quarantine/dry-run wording in `health_check.rs`).
+- **Core Tension:** Presenting the full engine vocabulary — and eventually a full character parade —
+  to every user teaches the machine instead of solving the user's problem, and infantilizes contexts
+  (terminal operators, servers) that need plain audit language.
+- **Proposed Direction:**
+  1. **Plain language first, expert layer second.** Default GUI copy states outcomes people feel
+     ("can be freed safely", "stored first, so you can restore it later", "manual step"). Mechanism
+     terms remain available in the detail layer and technical docs; no engine semantics change.
+  2. **One relevant face per problem.** Sweepy stays the public protagonist. Proposed supporting
+     fauna (functions only: guardian, rescuer, route guide, package carrier, duplicate collector)
+     appear only for the problem they represent — never as a welcome parade.
+  3. **Presentation layer only.** Roster/pose selection lives in the GUI app and TUI mascot module,
+     driven by existing state (`GuiTab`, busy/report status, outcome categories). No mascot types,
+     names, or policy hooks enter `sweeprs-core`; frontends must not borrow roster/engine helpers
+     from each other.
+  4. **Honest claims.** Cleanup copy never promises a generally "faster" machine; speed-adjacent
+     outcomes are claimed only where the measured cause (startup load, freed space) is shown.
+  5. **IP gate before assets.** Final names/designs require trademark sanity checks and proof that
+     silhouettes, costumes, palettes, and phrases do not reproduce any existing children's-TV
+     character. The community proposal template lives in
+     [MASCOT_AND_COMMUNITY.md](MASCOT_AND_COMMUNITY.md) §17.
+- **First slice (no behavior change):** Health Check welcome/summary copy rewrite in
+  `apps/sweeprs-gui/src/views/health_check.rs` — same plan, same execution modes, same confirmations;
+  only wording and disclosure order change. Verified by GUI build on Linux.
+- **Questions for Community:**
+  1. Should default GUI copy remain English-first with an Indonesian glossary (current proposal), or
+     is an Indonesian localization pass a release requirement?
+  2. Is "Windows laptop/desktop non-technical user" the correct primary door for the first release,
+     with developer/terminal/agent contexts as supporting doors?
+  3. Which supporting character should be drawn first after the copy slice: the bekantan companion
+     (agent-squad lead) or a tab-context character (e.g. disk-usage builder)?
+
+---
+
 ## 2. How to Propose or Weigh In
 
 When opening a GitHub Discussion, Issue, or PR against any RFC above, please structure your proposal with:

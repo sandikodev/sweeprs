@@ -1,5 +1,6 @@
-//! CCleaner-inspired `Health Check` view with Sweepy mascot hero, 4-pillar summary cards,
-//! reversible Quarantine execution, and advisory surfacing.
+//! Health Check view with Sweepy mascot hero, 4-pillar summary cards, reversible
+//! cleanup, and manual-step surfacing. User-facing copy stays in plain language;
+//! internal mechanism names belong to the expert detail layer (see the table below).
 
 use cpui::{Align, IconName, Style, Tone, Ui};
 use sweeprs_core::{ExecutionMode, TargetKind};
@@ -47,24 +48,29 @@ pub fn render(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
                 }
                 ui.column().w_fill().gap(4).children(|ui| {
                     ui.title(format!(
-                        "{} ready to reclaim safely",
+                        "{} can be freed safely",
                         format_bytes(plan.total_estimated_bytes)
                     ));
+                    let storage_phrase = if app.prefs.use_quarantine {
+                        "stored first, so you can restore it later"
+                    } else {
+                        "deleted permanently"
+                    };
                     ui.text(format!(
-                        "{} category group(s) • {reclaimable_files} files ready for safe Quarantine • {advisories} system note(s)",
+                        "{} group(s) • {reclaimable_files} files • {storage_phrase} • {advisories} note(s) to review manually",
                         reclaimable.len(),
                     ))
                     .muted()
                     .text_sm();
                 });
-                if ui.button("Scan again").icon(IconName::Refresh).outline().clicked() {
+                if ui.button("Check again").icon(IconName::Refresh).outline().clicked() {
                     app.start_health_check_scan();
                 }
                 let can_clean = !reclaimable.is_empty();
                 let (clean_label, clean_mode) = if app.prefs.use_quarantine {
-                    ("Clean Safe Items (Quarantine)", ExecutionMode::Quarantine)
+                    ("Clean up safely (stored first)", ExecutionMode::Quarantine)
                 } else {
-                    ("Clean Safe Items", ExecutionMode::PermanentDelete)
+                    ("Clean up permanently", ExecutionMode::PermanentDelete)
                 };
                 if ui
                     .button(clean_label)
@@ -87,33 +93,33 @@ pub fn render(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
             health_card(
                 ui,
                 IconName::Trash,
-                "Space & Junk",
+                "Temporary files",
                 &format_bytes(junk_bytes),
-                "OS temp & recoverable cache",
+                "App leftovers that can be made again",
                 Tone::Accent,
             );
             health_card(
                 ui,
                 IconName::Globe,
-                "Privacy & Browsers",
+                "Browsers",
                 &format_bytes(privacy_bytes),
-                "Browser caches (logins kept safe)",
+                "Caches only — logins and history stay",
                 Tone::Neutral,
             );
             health_card(
                 ui,
                 IconName::Package,
-                "Dev & Toolchains",
+                "Developer tools",
                 &format_bytes(dev_bytes),
-                "Cargo / pip / npm / IDE caches",
+                "Caches from tools like Cargo, pip and npm",
                 Tone::Success,
             );
             health_card(
                 ui,
                 IconName::Info,
-                "System Advisories",
+                "System notes",
                 &format!("{advisories} item(s)"),
-                "Read-only guidance (WSL VHDX, etc.)",
+                "Manual steps only — nothing here changes automatically",
                 if advisories > 0 {
                     Tone::Warning
                 } else {
@@ -124,7 +130,7 @@ pub fn render(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
 
         if let Some(report) = &app.last_report {
             ui.alert(format!(
-                "Last Quarantine run reclaimed {} across {} outcome(s) ({} blocked, {} failed).",
+                "Last cleanup freed {} across {} group(s) ({} stopped for safety, {} failed).",
                 format_bytes(report.total_reclaimed_bytes),
                 report.outcomes.len(),
                 report.blocked_count,
@@ -136,13 +142,13 @@ pub fn render(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
         // Scrollable detail preview table
         ui.card().fill().children(|ui| {
             ui.row().w_fill().items_center().children(|ui| {
-                ui.heading("Health Check Candidate Preview");
+                ui.heading("Details to check");
                 ui.spacer();
                 if !plan.skipped_rules.is_empty() {
                     let lbl = if app.show_health_skipped {
-                        format!("Hide {} skipped rule(s)", plan.skipped_rules.len())
+                        format!("Hide {} skipped", plan.skipped_rules.len())
                     } else {
-                        format!("{} skipped rule(s)", plan.skipped_rules.len())
+                        format!("{} skipped — why?", plan.skipped_rules.len())
                     };
                     if ui.button(lbl).ghost().small().clicked() {
                         app.show_health_skipped = !app.show_health_skipped;
@@ -181,7 +187,7 @@ pub fn render(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
                     row.text(format_bytes(cand.estimated_bytes)).mono();
                     row.cell(|ui| {
                         if cand.advisory_only {
-                            ui.badge("Advisory").tone(Tone::Warning);
+                            ui.badge("Manual step").tone(Tone::Warning);
                         } else {
                             super::risk_badge(ui, cand.risk_tier);
                         }
@@ -198,17 +204,15 @@ fn render_welcome_hero(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
             if let Some(mascot) = app.health_mascot() {
                 ui.image(mascot).size(156.0, 156.0);
             }
-            ui.title("Run your first scan");
-            ui.text(
-                "Sweepy inspects temporary junk, browser caches, and toolchain clutter safely.",
-            )
-            .muted();
-            ui.text("Don't worry — nothing is moved or deleted during Dry-Run.")
+            ui.title("See what can safely be freed");
+            ui.text("Sweepy checks temporary files, browser caches, and app leftovers.")
+                .muted();
+            ui.text("This first look changes nothing — nothing is moved or removed yet.")
                 .text_sm()
                 .muted();
             ui.row().gap(10).children(|ui| {
                 if ui
-                    .button("Scan now")
+                    .button("Check this device")
                     .icon(IconName::Play)
                     .primary()
                     .clicked()
@@ -216,7 +220,7 @@ fn render_welcome_hero(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
                     app.start_health_check_scan();
                 }
                 if ui
-                    .button("Open Custom Clean")
+                    .button("Choose what to clean")
                     .icon(IconName::Brush)
                     .outline()
                     .clicked()
