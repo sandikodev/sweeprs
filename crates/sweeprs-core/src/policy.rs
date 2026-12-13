@@ -430,8 +430,8 @@ fn default_protected_prefixes(profile: &TargetProfile) -> Vec<PathBuf> {
     }
 
     if !is_drive_or_backslash_path(&profile.home_dir) {
-        // Skip a system prefix that IS the profile home itself (e.g. a
-        // container/WSL guest whose user home is `/root`): protecting it
+        // Skip a system prefix that IS the profile home itself (e.g. an
+        // isolated guest whose user home is `/root`): protecting it
         // would block the guest user's own caches, while `~/.ssh` above
         // remains protected. Other users' homes stay protected.
         let home_norm = normalize_lexical(&profile.home_dir);

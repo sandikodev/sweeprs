@@ -58,6 +58,28 @@ Before committing:
    ```
 3. Before pushing, verify the active `gh auth status` / credential helper matches the repository owner if the machine holds multiple SSH/GitHub accounts (for example, `git -c credential.helper='!gh auth git-credential' push ...` when `~/.ssh` is bound to a different account).
 
+### Step 3.5: CI/CD Quota Discipline (mandatory)
+
+GitHub-hosted runner minutes are weighted (Linux 1x, Windows 2x, macOS 10x).
+Every `push` to `main` and every `workflow_dispatch` burns that budget, so:
+
+1. **Batch pushes.** Accumulate locally verified commits (including cherry-picked
+   peer branches) and push `main` **once per milestone batch**, not once per
+   cherry-pick/commit. Intermediate verification belongs on the local machine
+   (`cargo test`/`clippy` on Linux + Windows) and in isolated worktrees.
+2. **Dispatch budget.** Only the orchestrator session may trigger a full
+   `workflow_dispatch` of `ci.yml`, at most **once per milestone batch** and
+   only when the push fast lane cannot verify the change (e.g. workflow-file
+   edits themselves). Never dispatch "just to check" repeatedly; the weekly
+   `schedule` cron already runs the full matrix.
+3. **Tiered lanes are intentional — do not bypass them.** Push runs the fast
+   lane (area-gated by the `changes` job); heavy jobs (macOS/Windows/musl/
+   containers) run on non-draft PRs, the weekly schedule, or a budgeted
+   dispatch. Docs-only commits should ride `paths-ignore`/`[skip ci]` instead
+   of forcing a full run.
+4. **Report CI cost in handovers.** State which run IDs you created and why,
+   so duplicate dispatches by parallel sessions are visible immediately.
+
 ### Step 4: Clean Handover Reporting
 
 In your final summary, explicitly distinguish:

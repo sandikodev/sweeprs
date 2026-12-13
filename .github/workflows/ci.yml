@@ -1,5 +1,10 @@
 name: CI
 
+# Tiered CI to protect runner minutes (see skills/sweeprs-multi-agent-collab):
+#   push to main  -> fast lane only (linux-gnu + area-gated checks)
+#   pull_request  -> heavy lane (macOS/Windows/musl/containers), non-draft only
+#   schedule      -> full matrix weekly (Monday 03:00 UTC)
+#   dispatch      -> full matrix, milestone-only (orchestrator budget: <=1/batch)
 on:
   push:
     branches: [main]
@@ -8,6 +13,8 @@ on:
       - "docs/**"
   pull_request:
     branches: [main]
+  schedule:
+    - cron: "0 3 * * 1"
   workflow_dispatch:
 
 concurrency:
@@ -22,8 +29,74 @@ env:
   RUSTFLAGS: -D warnings
 
 jobs:
+  changes:
+    name: Detect Changed Areas
+    runs-on: ubuntu-latest
+    outputs:
+      rust: ${{ steps.detect.outputs.rust }}
+      manifests: ${{ steps.detect.outputs.manifests }}
+      core: ${{ steps.detect.outputs.core }}
+      workflows: ${{ steps.detect.outputs.workflows }}
+      rules: ${{ steps.detect.outputs.rules }}
+      docs: ${{ steps.detect.outputs.docs }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Classify changed files
+        id: detect
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BEFORE_SHA: ${{ github.event.before }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          all_true() {
+            for key in rust manifests core workflows rules docs; do
+              echo "$key=true" >> "$GITHUB_OUTPUT"
+            done
+          }
+          if [ "$EVENT_NAME" = "workflow_dispatch" ] || [ "$EVENT_NAME" = "schedule" ]; then
+            all_true
+            exit 0
+          fi
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            files=$(git diff --name-only "$BASE_SHA...$HEAD_SHA" || true)
+          else
+            if [ -z "$BEFORE_SHA" ] || [ "$BEFORE_SHA" = "0000000000000000000000000000000000000000" ]; then
+              all_true
+              exit 0
+            fi
+            files=$(git diff --name-only "$BEFORE_SHA" "$HEAD_SHA" || true)
+          fi
+          if [ -z "$files" ]; then
+            all_true
+            exit 0
+          fi
+          rust=false; manifests=false; core=false; workflows=false; rules=false; docs=false
+          while IFS= read -r f; do
+            case "$f" in
+              Cargo.toml|Cargo.lock|deny.toml|*/Cargo.toml) manifests=true; rust=true ;;
+            esac
+            case "$f" in
+              crates/*|apps/sweeprs-gui/*|Cargo.toml|Cargo.lock) rust=true ;;
+            esac
+            case "$f" in crates/sweeprs-core/*) core=true ;; esac
+            case "$f" in .github/workflows/*) workflows=true ;; esac
+            case "$f" in rules/*|schemas/*) rules=true; rust=true ;; esac
+            case "$f" in *.md|docs/*|skills/*|packaging/*) docs=true ;; esac
+          done <<< "$files"
+          for kv in "rust=$rust" "manifests=$manifests" "core=$core" "workflows=$workflows" "rules=$rules" "docs=$docs"; do
+            echo "$kv" >> "$GITHUB_OUTPUT"
+          done
+
   rust-matrix:
     name: Rust (${{ matrix.name }})
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -33,10 +106,6 @@ jobs:
             os: ubuntu-latest
             target: ""
             musl: false
-          - name: linux-musl
-            os: ubuntu-latest
-            target: x86_64-unknown-linux-musl
-            musl: true
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -93,16 +162,25 @@ jobs:
 
   rust-cross-os:
     name: Rust (${{ matrix.name }})
-    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+    needs: [changes, rust-matrix]
+    if: needs.changes.outputs.rust == 'true' && github.event.pull_request.draft != true
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
         include:
+          - name: linux-musl
+            os: ubuntu-latest
+            target: x86_64-unknown-linux-musl
+            musl: true
           - name: macos
             os: macos-latest
+            target: ""
+            musl: false
           - name: windows-msvc
             os: windows-latest
+            target: ""
+            musl: false
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -110,21 +188,42 @@ jobs:
       - name: Install Rust stable toolchain
         uses: dtolnay/rust-toolchain@stable
         with:
-          components: rustfmt, clippy
+          components: clippy
+          targets: ${{ matrix.target }}
 
       - name: Cache Cargo artifacts
         uses: Swatinem/rust-cache@v2
         with:
           key: ${{ matrix.name }}
 
+      - name: Install musl C toolchain
+        if: matrix.musl
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y musl-tools
+
       - name: Run Clippy
-        run: cargo clippy --workspace --all-targets -- -D warnings
+        shell: bash
+        run: |
+          if [ -n "${{ matrix.target }}" ]; then
+            cargo clippy --workspace --all-targets --target "${{ matrix.target }}" -- -D warnings
+          else
+            cargo clippy --workspace --all-targets -- -D warnings
+          fi
 
       - name: Run Workspace Tests
-        run: cargo test --workspace --locked
+        shell: bash
+        run: |
+          if [ -n "${{ matrix.target }}" ]; then
+            cargo test --workspace --target "${{ matrix.target }}"
+          else
+            cargo test --workspace --locked
+          fi
 
   vendor-free-core-check:
     name: Vendor-Free Core Boundary Check
+    needs: changes
+    if: needs.changes.outputs.core == 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -210,6 +309,8 @@ jobs:
 
   rules-and-docs-check:
     name: Rules Schema & Markdown Links Check
+    needs: changes
+    if: needs.changes.outputs.rules == 'true' || needs.changes.outputs.docs == 'true' || needs.changes.outputs.workflows == 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -359,6 +460,8 @@ jobs:
 
   supply-chain:
     name: Supply-Chain Policy (cargo-deny & Cargo.lock)
+    needs: changes
+    if: needs.changes.outputs.manifests == 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -377,7 +480,8 @@ jobs:
 
   build-musl-cli:
     name: Build Static Linux musl Binary
-    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+    needs: [changes, rust-matrix]
+    if: needs.changes.outputs.rust == 'true' && github.event.pull_request.draft != true
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -410,8 +514,8 @@ jobs:
 
   container-conformance:
     name: Container Conformance (${{ matrix.image }})
-    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
-    needs: build-musl-cli
+    needs: [changes, build-musl-cli]
+    if: needs.changes.outputs.rust == 'true' && github.event.pull_request.draft != true
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
