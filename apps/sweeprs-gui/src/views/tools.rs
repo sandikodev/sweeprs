@@ -12,7 +12,7 @@ pub fn render_disk_analyzer(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
     ui.column().fill().gap(12).children(|ui| {
         ui.card().w_fill().children(|ui| {
             ui.row().w_fill().items_center().gap(10).children(|ui| {
-                ui.text("Root Path:").font_bold();
+                ui.text("Folder:").font_bold();
                 ui.text_input(&mut app.analyze_root)
                     .placeholder("/home/user or C:\\Users\\...")
                     .w_fill();
@@ -30,11 +30,11 @@ pub fn render_disk_analyzer(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
                 }
                 ui.text("Depth:");
                 ui.number_input(&mut app.analyze_depth, 1..=16).w(72.0);
-                ui.text("Min MB:");
+                ui.text("Min size (MB):");
                 ui.number_input(&mut app.analyze_min_mb, 0..=10_000).w(80.0);
                 ui.checkbox(&mut app.analyze_hidden, "Hidden");
                 if ui
-                    .button("Analyze")
+                    .button("Analyze disk")
                     .icon(IconName::Search)
                     .primary()
                     .clicked()
@@ -61,8 +61,8 @@ pub fn render_disk_analyzer(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
                     .children(|ui| {
                         ui.spacer();
                         ui.icon(IconName::HardDrive);
-                        ui.heading("Boundary-safe Disk Analyzer");
-                        ui.text("Inspects top storage consumers read-only without traversing symlinks, NTFS reparse points, or crossing mounts.")
+                        ui.heading("See what's using your disk");
+                        ui.text("Shows the biggest folders and files first. Nothing is changed, and shortcuts to elsewhere are not followed.")
                             .muted();
                         ui.spacer();
                     });
@@ -131,7 +131,7 @@ pub fn render_duplicate_finder(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
             ui.row().w_fill().items_center().gap(10).children(|ui| {
                 ui.text("Folder to scan:").font_bold();
                 ui.text_input(&mut app.dup_root_input)
-                    .placeholder("Select drive or folder...")
+                    .placeholder("Choose a drive or folder…")
                     .w_fill();
                 if ui
                     .button("Browse...")
@@ -146,7 +146,7 @@ pub fn render_duplicate_finder(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
                     app.dup_root_input = dir.display().to_string();
                 }
                 if ui
-                    .button("Scan all")
+                    .button("Find duplicates")
                     .icon(IconName::Search)
                     .primary()
                     .clicked()
@@ -158,7 +158,7 @@ pub fn render_duplicate_finder(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
                 ui.text("Match by:").text_sm().font_bold();
                 ui.checkbox(&mut app.dup_match_name, "Name");
                 ui.checkbox(&mut app.dup_match_size, "Size");
-                ui.checkbox(&mut app.dup_match_content, "SHA-256 Content");
+                ui.checkbox(&mut app.dup_match_content, "Contents (exact match)");
                 ui.spacer();
                 ui.text("Ignore:").text_sm().font_bold();
                 ui.checkbox(&mut app.dup_ignore_zero, "Zero-byte files");
@@ -172,8 +172,8 @@ pub fn render_duplicate_finder(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
                     .children(|ui| {
                         ui.spacer();
                         ui.icon(IconName::Copy);
-                        ui.heading("Select a drive or folder to find duplicates");
-                        ui.text("Multi-phase size + partial read + SHA-256 matching without following symlinks.")
+                        ui.heading("Find identical copies");
+                        ui.text("Matches by name, size and file contents. Shortcuts to elsewhere are not followed.")
                             .muted();
                         ui.spacer();
                     });
@@ -202,7 +202,7 @@ pub fn render_duplicate_finder(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
                 }
                 let count = app.dup_selected_paths.len();
                 if ui
-                    .button(format!("Quarantine Selected ({count})"))
+                    .button(format!("Store selected first ({count})"))
                     .icon(IconName::Shield)
                     .primary()
                     .disabled(count == 0)
@@ -280,12 +280,12 @@ pub fn render_startup_and_apps(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
                     .children(|ui| {
                         ui.spacer();
                         ui.icon(IconName::Zap);
-                        ui.heading("Startup & Package Inspector");
+                        ui.heading("See what starts automatically");
                         ui.text(
-                            "Safely inspect autostart programs and installed apps across OSes.",
+                            "Lists programs that open when you sign in, and apps installed on this device. Looking changes nothing.",
                         )
                         .muted();
-                        if ui.button("Inspect Now").primary().clicked() {
+                        if ui.button("Look now").primary().clicked() {
                             app.request_inspect_system();
                         }
                         ui.spacer();

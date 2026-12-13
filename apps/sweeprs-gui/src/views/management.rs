@@ -20,20 +20,20 @@ pub fn render_quarantine(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
                 }
                 ui.column().w_fill().gap(2).children(|ui| {
                     ui.heading(format!(
-                        "Reversible Quarantine ({} entry(ies) • {})",
+                        "Stored items ({} • {})",
                         entries.len(),
                         format_bytes(total_bytes)
                     ));
-                    ui.text("Every cleaned item is staged atomically with manifests so you can undo anytime.")
+                    ui.text("Everything cleaned up is stored safely first, so you can restore it any time.")
                         .text_sm()
                         .muted();
                 });
                 ui.checkbox(&mut app.quarantine_overwrite, "Overwrite on restore");
-                ui.text("Prune days:");
+                ui.text("Remove after (days):");
                 ui.number_input(&mut app.quarantine_prune_days, 0..=365)
                     .w(70.0);
                 if ui
-                    .button("Prune Expired")
+                    .button("Remove old stored items")
                     .icon(IconName::Trash)
                     .outline()
                     .small()
@@ -54,8 +54,8 @@ pub fn render_quarantine(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
                         } else {
                             ui.icon(IconName::Undo);
                         }
-                        ui.heading("Quarantine is empty");
-                        ui.text("Files moved during Quarantine Clean or Duplicate Finder appear here for one-click restore.")
+                        ui.heading("Nothing stored right now");
+                        ui.text("Items cleaned up safely will appear here, ready to restore.")
                             .muted();
                         ui.spacer();
                     });
@@ -116,7 +116,20 @@ pub fn render_virtual_targets(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
         ui.card().w_fill().children(|ui| {
             ui.row().w_fill().items_center().gap(10).children(|ui| {
                 ui.column().w_fill().gap(4).children(|ui| {
-                    ui.heading(format!("Active Target: {}", boot.target_spec));
+                    ui.heading(format!("Now working in: {}", boot.target_spec));
+                    ui.text(match boot.profile.boundary.as_str() {
+                        "isolated_guest" => {
+                            "Inside a guest workspace — host files stay untouched unless you allow the bridge below."
+                        }
+                        "container" => {
+                            "Inside a container workspace — host files stay untouched."
+                        }
+                        "scoped_sandbox" => {
+                            "Inside a confined folder — sweeprs only works there."
+                        }
+                        _ => "sweeprs is working directly on this device.",
+                    })
+                    .muted();
                     ui.text(format!(
                         "target_id={} • abi={} • privilege={} • boundary={} • arch={}",
                         boot.profile.target_id,
@@ -139,7 +152,7 @@ pub fn render_virtual_targets(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
                     .muted();
                 });
                 if ui
-                    .switch(&mut app.allow_host_bridge, "Allow WSL /mnt Host Bridge")
+                    .switch(&mut app.allow_host_bridge, "Allow access to Windows drive (WSL /mnt)")
                     .changed()
                     && let Some(worker) = &app.worker
                 {
@@ -163,7 +176,7 @@ pub fn render_virtual_targets(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
         }
 
         ui.card().fill().children(|ui| {
-            ui.heading("Discovered Host, WSL & Container Targets");
+            ui.heading("Places sweeprs can work in");
             ui.scroll().fill().children(|ui| {
                 ui.column().w_fill().gap(8).children(|ui| {
                     for target in &boot.available_targets {
@@ -179,23 +192,46 @@ pub fn render_virtual_targets(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
                                     ui.row().gap(8).items_center().children(|ui| {
                                         ui.text(&target.label).font_bold();
                                         ui.badge(&target.runtime_family).tone(Tone::Neutral);
-                                        ui.badge(target.capability.label()).tone(
-                                            match target.capability {
-                                                sweeprs_platform::TargetCapability::FullInspectAndClean => Tone::Accent,
-                                                sweeprs_platform::TargetCapability::ReadOnlyGuestInspect => Tone::Success,
-                                                sweeprs_platform::TargetCapability::ProfileAndAdvisoryOnly => Tone::Warning,
-                                            },
-                                        );
+                                        let (cap_label, cap_tone) = match target.capability {
+                                            sweeprs_platform::TargetCapability::FullInspectAndClean => {
+                                                ("Can clean here", Tone::Accent)
+                                            }
+                                            sweeprs_platform::TargetCapability::ReadOnlyGuestInspect => {
+                                                ("Can look inside (read-only)", Tone::Success)
+                                            }
+                                            sweeprs_platform::TargetCapability::ProfileAndAdvisoryOnly => {
+                                                ("Notes only", Tone::Warning)
+                                            }
+                                        };
+                                        ui.badge(cap_label).tone(cap_tone);
                                         if is_active {
                                             ui.badge("Active").tone(Tone::Success);
                                         } else if !target.available {
                                             ui.badge("Unavailable").tone(Tone::Warning);
                                         }
                                     });
-                                    ui.text(&target.detail).text_sm().muted();
+                                    let detail_text =
+                                        match target.capability {
+                                            sweeprs_platform::TargetCapability::ReadOnlyGuestInspect => {
+                                                format!(
+                                                    "{} Looking inside is allowed; changing files there still needs that workspace's own tools.",
+                                                    target.detail
+                                                )
+                                            }
+                                            sweeprs_platform::TargetCapability::ProfileAndAdvisoryOnly => {
+                                                format!(
+                                                    "{} Only a profile preview is available here — nothing will be changed there.",
+                                                    target.detail
+                                                )
+                                            }
+                                            sweeprs_platform::TargetCapability::FullInspectAndClean => {
+                                                target.detail.clone()
+                                            }
+                                        };
+                                    ui.text(&detail_text).text_sm().muted();
                                 });
                                 if ui
-                                    .button(if is_active { "Active" } else { "Switch Target" })
+                                    .button(if is_active { "Current" } else { "Work here" })
                                     .primary()
                                     .small()
                                     .disabled(is_active || !target.available)
@@ -293,15 +329,15 @@ pub fn render_settings(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
                     });
 
                     ui.card().w_fill().children(|ui| {
-                        ui.heading("Agentic MCP & Skills Integration");
-                        ui.text("Expose sweeprs to AI harnesses (Claude, Cursor, OpenCode, Zed, Antigravity) using the same policy-gated engine.")
+                        ui.heading("Let AI assistants use sweeprs safely");
+                        ui.text("Your AI assistant (Claude, Cursor, OpenCode, Zed, Antigravity) can check and clean with the same safety limits you set here.")
                             .text_sm()
                             .muted();
                         ui.text(r#"MCP stdio config: {"mcpServers":{"sweeprs":{"command":"sweeprs","args":["mcp","serve"]}}}"#)
                             .mono()
                             .text_sm();
                         if ui
-                            .button("Install Agent Skills (~/.agents/skills/sweeprs-*)")
+                            .button("Install assistant helpers")
                             .icon(IconName::Package)
                             .outline()
                             .small()

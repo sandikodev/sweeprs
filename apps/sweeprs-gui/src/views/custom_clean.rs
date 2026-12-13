@@ -369,9 +369,9 @@ fn render_footer_bar(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
             ui.spacer();
             if ui
                 .button(if app.custom_plan.is_some() {
-                    "Scan again"
+                    "Check again"
                 } else {
-                    "Scan now"
+                    "Check now"
                 })
                 .icon(IconName::Search)
                 .outline()
@@ -380,7 +380,7 @@ fn render_footer_bar(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
                 app.start_custom_clean_scan();
             }
             if ui
-                .button("Clean and fix (Quarantine)")
+                .button("Clean up safely (stored first)")
                 .icon(IconName::Shield)
                 .primary()
                 .disabled(!has_reclaimable)
@@ -389,7 +389,7 @@ fn render_footer_bar(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
                 app.execute_custom_plan(ExecutionMode::Quarantine);
             }
             if ui
-                .button("Permanent Delete...")
+                .button("Erase permanently…")
                 .danger()
                 .disabled(!has_reclaimable || !allow_perm)
                 .clicked()
@@ -492,7 +492,7 @@ fn render_configure_sheet(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
                         {
                             app.save_preferences();
                         }
-                        ui.alert("sweeprs defaults strictly to Quarantine (atomic reversible staging). Permanent deletion always requires explicit plan_digest confirmation.")
+                        ui.alert("By default, cleaned items are stored first so they can be restored. Permanent erasure always requires the exact confirmation code.")
                             .tone(Tone::Accent);
                     });
                 }

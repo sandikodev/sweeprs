@@ -72,7 +72,7 @@ pub fn render_main_window(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
 }
 
 fn render_sidebar(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
-    let sidebar_bg = Color::hex(0x232936);
+    let sidebar_bg = Color::hex(0x1f2634);
     let collapsed = app.prefs.sidebar_collapsed;
     let width = if collapsed { 66.0 } else { 236.0 };
     let q_count = app.quarantine_entries.len();
@@ -103,7 +103,7 @@ fn render_sidebar(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
                             .text_color(Color::hex(0xf8fafc));
                         ui.text("Safe Disk Hygiene")
                             .text_sm()
-                            .text_color(Color::hex(0x94a3b8));
+                            .text_color(Color::hex(0xaeb9ca));
                     });
                 }
                 let (_, menu_resp) = ui
@@ -228,7 +228,7 @@ fn render_sidebar(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
                     .p(10)
                     .gap(4)
                     .rounded(8)
-                    .bg(Color::hex(0x1b202b)),
+                    .bg(Color::hex(0x171d29)),
             )
             .children(|ui| {
                 let host_label = match boot.profile.target_id.as_str() {
@@ -250,11 +250,11 @@ fn render_sidebar(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
                     format!("{q_count} in Quarantine")
                 })
                 .text_sm()
-                .text_color(Color::hex(0x94a3b8))
+                .text_color(Color::hex(0xaeb9ca))
                 .truncate();
                 ui.text("MIT OR Apache-2.0 • sandikodev")
                     .text_sm()
-                    .text_color(Color::hex(0x94a3b8));
+                    .text_color(Color::hex(0xaeb9ca));
             });
         }
     });
@@ -265,7 +265,7 @@ fn sidebar_section_label(ui: &mut Ui<'_>, text: &str) {
         ui.text(text)
             .text_sm()
             .font_bold()
-            .text_color(Color::hex(0x94a3b8))
+            .text_color(Color::hex(0xaeb9ca))
             .truncate();
     });
 }
@@ -290,11 +290,11 @@ fn sidebar_nav_btn(
         )
     } else {
         (
-            Color::hex(0x232936),
+            Color::hex(0x1f2634),
             Color::hex(0x2f3747),
             Color::hex(0xe2e8f0),
-            Color::hex(0x94a3b8),
-            Color::hex(0x94a3b8),
+            Color::hex(0xaeb9ca),
+            Color::hex(0xaeb9ca),
         )
     };
 
@@ -318,6 +318,10 @@ fn sidebar_nav_btn(
                 }
             }
         });
+
+    if collapsed {
+        ui.tooltip(&resp, label);
+    }
 
     if resp.clicked() {
         app.active_tab = tab;
@@ -359,7 +363,7 @@ fn render_topbar(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
             }
 
             if ui
-                .button("Target Spec...")
+                .button("Custom target…")
                 .icon(IconName::Server)
                 .outline()
                 .small()
@@ -371,6 +375,7 @@ fn render_topbar(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
 
         if app.show_custom_target_bar {
             ui.row().w_fill().gap(8).items_center().children(|ui| {
+                ui.text("Target:").font_bold();
                 ui.text_input(&mut app.custom_target_input)
                     .placeholder("host | wsl:Ubuntu | docker:<name> | path:<dir>")
                     .w_fill();
@@ -403,12 +408,12 @@ fn render_progress_view(app: &mut SweeprsApp, ui: &mut Ui<'_>, busy_label: &str)
             ui.container(Style::column().w(420.0)).children(|ui| {
                 ui.progress(app.progress_fraction).w_fill();
             });
-            if ui.button("Stop scan").outline().clicked() {
+            if ui.button("Stop checking").outline().clicked() {
                 app.scan_cancel_requested = true;
                 app.busy_label = None;
                 app.banner = Some((
                     crate::state::BannerTone::Warning,
-                    "Scan cancelled; in-flight results will be discarded.".to_string(),
+                    "Checking stopped; nothing was changed.".to_string(),
                 ));
             }
             ui.spacer();
@@ -427,7 +432,7 @@ fn render_permanent_delete_dialog(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
         .title("Confirm Permanent Deletion")
         .children(|ui| {
             ui.alert(
-                "Permanent delete bypasses reversible Quarantine staging and cannot be undone.",
+                "These files will be erased for good. They will not be stored first, so this cannot be undone.",
             )
             .danger();
             ui.text(format!("Required plan digest: {expected}"))
@@ -486,7 +491,7 @@ fn render_running_browsers_dialog(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
             );
             ui.row().w_fill().gap(8).justify_end().children(|ui| {
                 if ui
-                    .button("Continue Anyway (Safe Skip Locked)")
+                    .button("Continue — skip locked files safely")
                     .primary()
                     .clicked()
                 {
