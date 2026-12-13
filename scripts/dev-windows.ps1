@@ -13,9 +13,9 @@ param(
     [ValidateSet("check", "test", "clippy", "gui-check", "gui-run", "cli-profile")]
     [string]$Job = "check",
 
-    [string]$RepoPath = "\\wsl.localhost\Ubuntu\home\dev\ccleaner-rust",
+    [string]$RepoPath = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path,
 
-    [string]$TargetDir = (Join-Path $env:LOCALAPPDATA "sweeprs-target-win")
+    [string]$TargetDir = ""
 )
 
 $ErrorActionPreference = "Stop"
@@ -24,12 +24,18 @@ if (-not (Test-Path (Join-Path $RepoPath "Cargo.toml"))) {
     throw "Repo not found at: $RepoPath"
 }
 
-$env:CARGO_TARGET_DIR = $TargetDir
-Write-Host "Using CARGO_TARGET_DIR=$env:CARGO_TARGET_DIR" -ForegroundColor Cyan
+$isUncPath = $RepoPath.StartsWith("\\")
+if ($TargetDir) {
+    $env:CARGO_TARGET_DIR = $TargetDir
+    Write-Host "Using CARGO_TARGET_DIR=$env:CARGO_TARGET_DIR" -ForegroundColor Cyan
+}
+elseif ($isUncPath) {
+    $env:CARGO_TARGET_DIR = (Join-Path $env:LOCALAPPDATA "sweeprs-target-win")
+    Write-Host "UNC/WSL repo detected; isolating CARGO_TARGET_DIR=$env:CARGO_TARGET_DIR" -ForegroundColor Cyan
+}
 
 Push-Location $RepoPath
 try {
-    $isUncPath = $RepoPath.StartsWith("\\")
     $hasCargoWatch = [bool](Get-Command cargo-watch -ErrorAction SilentlyContinue)
     $hasBacon = [bool](Get-Command bacon -ErrorAction SilentlyContinue)
 

@@ -22,7 +22,7 @@
 
 ### Linux (GNOME / KDE Plasma / XFCE / wlroots)
 
-- Rust `1.92+` (`clang` + `lld` configured in `.cargo/config.toml` for fast incremental linking).
+- Rust `1.92+` (optional: configure `clang` + `lld` or `mold` in `~/.cargo/config.toml` for faster incremental linking).
 - Standard X11/Wayland/Fontconfig runtime libraries (`libxkbcommon`, `libfontconfig`, `dbus`).
 - **GNOME Shell:** Enable the **AppIndicator and KStatusNotifierItem Support** extension (`gnome-shell-extension-appindicator`).
 - **wlroots (Sway / Hyprland + Waybar):** Enable the `tray` module in Waybar.
@@ -44,7 +44,7 @@ cargo run --manifest-path apps/sweeprs-gui/Cargo.toml
 cargo build --release --manifest-path apps/sweeprs-gui/Cargo.toml
 ```
 
-For hot-reload development from **Linux/WSL2** (`./scripts/dev-linux.sh gui-run`) or **Windows PowerShell** targeting the WSL repository (`\\wsl.localhost\Ubuntu\home\dev\ccleaner-rust\scripts\dev-windows.cmd -Job gui-run`), see the root [README.md](../../README.md).
+For hot-reload development from **Linux/WSL2** (`./scripts/dev-linux.sh gui-run`) or **Windows PowerShell** (`.\scripts\dev-windows.cmd -Job gui-run`), see the root [README.md](../../README.md).
 
 ### Offline Workspace Verification
 

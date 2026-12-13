@@ -143,8 +143,8 @@ crates/sweeprs-mcp (JSON-RPC 2.0)         ├─► crates/sweeprs-rules    (TOM
 
 `sweeprs` supports fast, isolated hot-reload development from **both** a Linux/WSL2 Ubuntu shell and a Windows PowerShell host pointing at the same WSL repository—without build artifact collisions:
 
-- **Linux / WSL2 (`x86_64-unknown-linux-gnu`):** [`.cargo/config.toml`](.cargo/config.toml) configures `clang` + `lld` for fast incremental linking, and [`bacon.toml`](bacon.toml) defines standard watcher jobs (`check`, `test`, `clippy`, `gui-check`, `gui-run`, `cli-profile`).
-- **Windows PowerShell (`\\wsl.localhost\Ubuntu\home\dev\ccleaner-rust`):** [`scripts/dev-windows.cmd`](scripts/dev-windows.cmd) / [`scripts/dev-windows.ps1`](scripts/dev-windows.ps1) sets `CARGO_TARGET_DIR` to `%LOCALAPPDATA%\sweeprs-target-win` on your local Windows SSD (avoiding `target/` collisions and slow 9P I/O) and automatically uses `cargo watch --poll` on UNC paths so file edits in WSL trigger reliable rebuilds.
+- **Linux / WSL2 (`x86_64-unknown-linux-gnu`):** [`bacon.toml`](bacon.toml) and [`scripts/dev-linux.sh`](scripts/dev-linux.sh) define standard watcher jobs (`check`, `test`, `clippy`, `gui-check`, `gui-run`, `cli-profile`). *(Optional speedup: configure `clang` + `lld` or `mold` in your personal `~/.cargo/config.toml`.)*
+- **Windows PowerShell (local clone or `\\wsl.localhost\<Distro>\...`):** [`scripts/dev-windows.cmd`](scripts/dev-windows.cmd) / [`scripts/dev-windows.ps1`](scripts/dev-windows.ps1) resolves the repo root automatically, isolates `CARGO_TARGET_DIR` to `%LOCALAPPDATA%\sweeprs-target-win` when run from a UNC/WSL path (avoiding `target/` collisions and slow 9P I/O), and uses `cargo watch --poll` on UNC shares so WSL edits trigger reliable rebuilds.
 
 #### 1. Install Watcher (`bacon`, or `cargo-watch` for `\\wsl.localhost` polling)
 
@@ -173,11 +173,11 @@ cargo install --locked cargo-watch
 ```
 
 ```powershell
-# Windows PowerShell (runs native Windows binaries from the WSL repo)
-# Using dev-windows.cmd avoids PowerShell UNC ExecutionPolicy prompts on \\wsl.localhost:
-\\wsl.localhost\Ubuntu\home\dev\ccleaner-rust\scripts\dev-windows.cmd -Job check
-\\wsl.localhost\Ubuntu\home\dev\ccleaner-rust\scripts\dev-windows.cmd -Job test
-\\wsl.localhost\Ubuntu\home\dev\ccleaner-rust\scripts\dev-windows.cmd -Job gui-run
+# Windows PowerShell (from a local clone or \\wsl.localhost\<Distro>\... UNC path)
+# Using dev-windows.cmd avoids PowerShell UNC ExecutionPolicy prompts:
+.\scripts\dev-windows.cmd -Job check
+.\scripts\dev-windows.cmd -Job test
+.\scripts\dev-windows.cmd -Job gui-run
 ```
 
 > **Tip:** You can also run `bacon` directly inside the repo root on Linux (`bacon gui-run`, `bacon test`), or press `c` (check), `t` (test), `l` (clippy), or `g` (gui-run) inside the `bacon` TUI.
