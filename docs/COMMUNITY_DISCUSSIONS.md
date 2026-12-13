@@ -59,7 +59,7 @@ A common failure mode in multi-frontend systems tools is chasing **mechanical 1:
 
 ### RFC-003: Virtual Targets (`docker:<name>`, `podman:<name>`, `wsl:<distro>`) — `TargetCapability` & Real Guest Inspection
 
-- **Current State:** [`crates/sweeprs-platform/src/targets.rs`](../crates/sweeprs-platform/src/targets.rs) discovers `host`, `wsl:<distro>`, `docker:<name>`, `podman:<name>`, and `path:<dir>`. Today, `host` and `path:<dir>` inspect real filesystems directly, whereas `docker:<name>`, `podman:<name>`, and `wsl:<distro>` construct an isolated `TargetProfile` paired with an `advisory_guidance` warning (no remote rootfs execution/mounting yet).
+- **Current State:** [`crates/sweeprs-platform/src/targets/`](../crates/sweeprs-platform/src/targets/mod.rs) discovers `host`, `wsl:<distro>`, `docker:<name>`, `podman:<name>`, and `path:<dir>`. Today, `host` and `path:<dir>` inspect real filesystems directly, whereas `docker:<name>`, `podman:<name>`, and `wsl:<distro>` construct an isolated `TargetProfile` paired with an `advisory_guidance` warning (no remote rootfs execution/mounting yet).
 - **Core Tension:** Listing a container or WSL distro in a target dropdown can mislead users into assuming `sweeprs` is actively scanning inside that guest's filesystem unless its capability is explicit.
 - **Proposed Direction:**
   1. Split `targets.rs` into per-runtime modules (`targets/{mod.rs, host.rs, scoped_path.rs, wsl.rs, container.rs}`).
