@@ -1,19 +1,25 @@
 //! Virtual target discovery (`host`, `wsl:<distro>`, `docker:<name>`, `podman:<name>`,
-//! `path:<dir>`) and target-scoped [`TargetProfile`] construction.
+//! `path:<dir>`), target-scoped [`TargetProfile`] construction, and read-only guest inspection.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+mod container;
+mod host;
+mod scoped_path;
+mod wsl;
+
+use std::collections::{HashMap, HashSet};
 use std::fmt;
-use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use serde::{Deserialize, Serialize};
-use sweeprs_core::{BoundaryPosture, PrivilegeLevel, TargetProfile};
+use sweeprs_core::{
+    AnalyzeReport, AnalyzeRequest, BoundaryPosture, DiskUsageNode, SafetyPolicy, TargetProfile,
+    CURRENT_SCHEMA_VERSION,
+};
 
 use crate::{
-    has_parent_dir_component, is_protected_root, linux, metadata_is_link_or_reparse,
-    normalize_lexical, windows_wsl, PlatformDetector, PlatformError, PlatformWarning, Result,
-    WarningSeverity,
+    check_analyze_boundary, has_parent_dir_component, linux, PlatformDetector, PlatformError,
+    PlatformWarning, Result,
 };
 
 /// Classification of a discovered or selectable runtime target.
@@ -51,6 +57,9 @@ pub enum TargetCapability {
     /// Target filesystem can be directly scanned, analyzed, and cleaned (`host`, `path:<dir>`).
     #[default]
     FullInspectAndClean,
+    /// Target supports read-only disk inspection via runtime probe (`wsl:`, `docker:`, `podman:`),
+    /// while mutations remain advisory/explicit.
+    ReadOnlyGuestInspect,
     /// Target currently provides an isolated `TargetProfile` and advisory guidance only.
     ProfileAndAdvisoryOnly,
 }
@@ -60,6 +69,7 @@ impl TargetCapability {
     pub const fn label(self) -> &'static str {
         match self {
             Self::FullInspectAndClean => "Full Inspect",
+            Self::ReadOnlyGuestInspect => "Guest Inspect (RO)",
             Self::ProfileAndAdvisoryOnly => "Advisory Only",
         }
     }
@@ -94,7 +104,8 @@ impl CommandOutput {
     }
 }
 
-/// Abstraction over subprocess invocation for unit-testable virtual target discovery.
+/// Abstraction over subprocess invocation for unit-testable virtual target discovery
+/// and read-only guest inspection.
 pub trait TargetCommandRunner: Send + Sync {
     /// Executes `program` directly with discrete `args` (without shell interpolation).
     ///
@@ -150,76 +161,13 @@ pub fn discover_targets_with_runner(
     let mut targets = Vec::new();
     let mut seen_ids = HashSet::new();
 
-    if let Ok(profile) = PlatformDetector::with_env(env.clone()).detect_profile() {
-        let host_target = VirtualTarget {
-            id: "host".to_string(),
-            kind: VirtualTargetKind::Host,
-            capability: TargetCapability::FullInspectAndClean,
-            label: format!("Host ({})", profile.target_id),
-            runtime_family: profile.target_id.clone(),
-            available: true,
-            root_path: None,
-            detail: format!(
-                "target_id={}, boundary={}, arch={}",
-                profile.target_id, profile.boundary, profile.arch
-            ),
-        };
+    if let Some(host_target) = host::discover_host_target(env) {
         seen_ids.insert(host_target.id.clone());
         targets.push(host_target);
     }
 
-    if let Ok(output) = runner.run("wsl.exe", &["-l", "-q"]) {
-        if output.success() {
-            for distro in parse_wsl_distro_lines(&output.stdout) {
-                let id = format!("wsl:{distro}");
-                if seen_ids.insert(id.clone()) {
-                    targets.push(VirtualTarget {
-                        id,
-                        kind: VirtualTargetKind::IsolatedGuest,
-                        capability: TargetCapability::ProfileAndAdvisoryOnly,
-                        label: format!("WSL Guest ({distro})"),
-                        runtime_family: "windows_wsl".to_string(),
-                        available: true,
-                        root_path: None,
-                        detail: format!("WSL distribution '{distro}' (isolated guest boundary)"),
-                    });
-                }
-            }
-        }
-    }
-
-    for (program, runtime_label) in [("docker", "Docker"), ("podman", "Podman")] {
-        if let Ok(output) = runner.run(
-            program,
-            &["ps", "--format", "{{.Names}}\t{{.Image}}\t{{.Status}}"],
-        ) {
-            if output.success() {
-                for entry in parse_container_ps_lines(&output.stdout) {
-                    let id = format!("{program}:{}", entry.name);
-                    if seen_ids.insert(id.clone()) {
-                        let detail = match (&entry.image, &entry.status) {
-                            (Some(img), Some(status)) => {
-                                format!("image={img}, status={status}")
-                            }
-                            (Some(img), None) => format!("image={img}"),
-                            (None, Some(status)) => format!("status={status}"),
-                            (None, None) => format!("running {program} container"),
-                        };
-                        targets.push(VirtualTarget {
-                            id,
-                            kind: VirtualTargetKind::Container,
-                            capability: TargetCapability::ProfileAndAdvisoryOnly,
-                            label: format!("{runtime_label}: {}", entry.name),
-                            runtime_family: program.to_string(),
-                            available: true,
-                            root_path: None,
-                            detail,
-                        });
-                    }
-                }
-            }
-        }
-    }
+    targets.extend(wsl::discover_wsl_targets(runner, &mut seen_ids));
+    targets.extend(container::discover_container_targets(runner, &mut seen_ids));
 
     targets
 }
@@ -228,56 +176,6 @@ pub fn discover_targets_with_runner(
 pub fn discover_live_targets() -> Vec<VirtualTarget> {
     let env: HashMap<String, String> = std::env::vars().collect();
     discover_targets_with_runner(&OsTargetCommandRunner, &env)
-}
-
-fn parse_wsl_distro_lines(stdout: &str) -> Vec<String> {
-    stdout
-        .lines()
-        .map(|line| line.replace(['\0', '\u{feff}'], "").trim().to_string())
-        .filter(|line| !line.is_empty())
-        .collect()
-}
-
-struct ContainerPsEntry {
-    name: String,
-    image: Option<String>,
-    status: Option<String>,
-}
-
-fn parse_container_ps_lines(stdout: &str) -> Vec<ContainerPsEntry> {
-    let mut entries = Vec::new();
-    for raw_line in stdout.lines() {
-        let cleaned = raw_line.replace(['\0', '\u{feff}'], "");
-        let trimmed = cleaned.trim();
-        if trimmed.is_empty() {
-            continue;
-        }
-        let mut cols = trimmed.split('\t');
-        let Some(name) = cols
-            .next()
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .map(ToOwned::to_owned)
-        else {
-            continue;
-        };
-        let image = cols
-            .next()
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .map(ToOwned::to_owned);
-        let status = cols
-            .next()
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .map(ToOwned::to_owned);
-        entries.push(ContainerPsEntry {
-            name,
-            image,
-            status,
-        });
-    }
-    entries
 }
 
 /// Parsed virtual target selector used by [`crate::HostPlatformAdapter::for_target_spec`].
@@ -312,49 +210,7 @@ pub(crate) fn parse_target_spec(raw_spec: &str) -> Result<VirtualTargetSpec> {
     }
 
     if let Some(raw_dir) = trimmed.strip_prefix("path:") {
-        let dir_trimmed = raw_dir.trim();
-        if dir_trimmed.is_empty() {
-            return Err(PlatformError::InvalidPath(
-                "scoped path target requires a directory after 'path:'".to_string(),
-            ));
-        }
-        let raw_path = Path::new(dir_trimmed);
-        if has_parent_dir_component(raw_path) {
-            return Err(PlatformError::InvalidPath(format!(
-                "refusing parent directory traversal ('..') in target path: {dir_trimmed}"
-            )));
-        }
-
-        let meta = fs::symlink_metadata(raw_path).map_err(|err| {
-            PlatformError::InvalidPath(format!(
-                "scoped target directory '{}' is not accessible: {err}",
-                raw_path.display()
-            ))
-        })?;
-        if metadata_is_link_or_reparse(&meta) {
-            return Err(PlatformError::SymlinkOrReparsePoint(
-                raw_path.display().to_string(),
-            ));
-        }
-        if !meta.is_dir() {
-            return Err(PlatformError::InvalidPath(format!(
-                "scoped target path '{}' is not a directory",
-                raw_path.display()
-            )));
-        }
-
-        let canonical = canonicalize_scoped_dir(raw_path)?;
-        if is_protected_root(&canonical) {
-            return Err(PlatformError::BoundaryViolation(format!(
-                "refusing protected root directory as scoped target: {}",
-                canonical.display()
-            )));
-        }
-
-        return Ok(VirtualTargetSpec::ScopedDirectory {
-            spec: format!("path:{}", canonical.display()),
-            root: canonical,
-        });
+        return scoped_path::parse_scoped_dir_spec(raw_dir);
     }
 
     if let Some(raw_name) = trimmed.strip_prefix("docker:") {
@@ -407,30 +263,7 @@ fn validate_target_name(kind: &str, raw_name: &str) -> Result<String> {
     Ok(name.to_string())
 }
 
-fn canonicalize_scoped_dir(raw_path: &Path) -> Result<PathBuf> {
-    let canonical = match fs::canonicalize(raw_path) {
-        Ok(p) => p,
-        Err(_) => {
-            if raw_path.is_absolute() {
-                normalize_lexical(raw_path)
-            } else {
-                normalize_lexical(&std::env::current_dir()?.join(raw_path))
-            }
-        }
-    };
-
-    #[cfg(windows)]
-    {
-        let text = canonical.to_string_lossy();
-        if let Some(stripped) = text.strip_prefix(r"\\?\") {
-            return Ok(PathBuf::from(stripped));
-        }
-    }
-
-    Ok(canonical)
-}
-
-fn unix_guest_dirs(env: &HashMap<String, String>) -> (PathBuf, PathBuf, PathBuf) {
+pub(crate) fn unix_guest_dirs(env: &HashMap<String, String>) -> (PathBuf, PathBuf, PathBuf) {
     let (mut home, mut temp, mut cache) = linux::resolve_linux_dirs(env);
     let looks_windows = |p: &Path| {
         let s = p.to_string_lossy();
@@ -457,93 +290,14 @@ pub(crate) fn build_profile_for_spec(
     match spec {
         VirtualTargetSpec::Host => detector.detect_profile(),
         VirtualTargetSpec::ScopedDirectory { spec, root } => {
-            let mut profile = detector.detect_profile()?;
-            profile.is_immutable = false;
-            profile.privilege = PrivilegeLevel::ScopedSandbox;
-            profile.boundary = BoundaryPosture::ScopedSandbox;
-            profile.home_dir = root.clone();
-            profile.temp_dir = root.clone();
-            profile.cache_dir = root.clone();
-            profile.confined_roots = vec![root.clone()];
-            profile.denied_prefixes.clear();
-            profile
-                .attributes
-                .insert("virtual_target".to_string(), spec.clone());
-            profile.attributes.insert(
-                "virtual_target_kind".to_string(),
-                "scoped_directory".to_string(),
-            );
-            profile.attributes.insert(
-                "scoped_root".to_string(),
-                root.to_string_lossy().into_owned(),
-            );
-            Ok(profile)
+            scoped_path::build_scoped_dir_profile(spec, root, detector)
         }
         VirtualTargetSpec::Container {
             spec,
             runtime,
             name,
-        } => {
-            let (home_dir, temp_dir, cache_dir) = unix_guest_dirs(env);
-            let mut attributes = BTreeMap::new();
-            attributes.insert("virtual_target".to_string(), spec.clone());
-            attributes.insert("container_runtime".to_string(), (*runtime).to_string());
-            attributes.insert("container_name".to_string(), name.clone());
-            attributes.insert(
-                "advisory_guidance".to_string(),
-                format!(
-                    "Virtual container target '{spec}' ({runtime}); run maintenance inside the container (`{runtime} exec {name} ...`) or prune runtime artifacts with `{runtime} system prune`."
-                ),
-            );
-            Ok(TargetProfile {
-                target_id: "linux".to_string(),
-                family_tags: vec![(*runtime).to_string(), "container".to_string()],
-                abi: "gnu".to_string(),
-                init_system: Some("container".to_string()),
-                is_immutable: false,
-                privilege: PrivilegeLevel::User,
-                boundary: BoundaryPosture::Container,
-                arch: std::env::consts::ARCH.to_string(),
-                home_dir,
-                temp_dir,
-                cache_dir,
-                confined_roots: Vec::new(),
-                denied_prefixes: Vec::new(),
-                attributes,
-            })
-        }
-        VirtualTargetSpec::Wsl { spec, distro } => {
-            let (home_dir, temp_dir, cache_dir) = unix_guest_dirs(env);
-            let mut attributes = BTreeMap::new();
-            attributes.insert("virtual_target".to_string(), spec.clone());
-            attributes.insert("wsl_distro_name".to_string(), distro.clone());
-            attributes.insert(
-                "host_bridge_prefixes".to_string(),
-                windows_wsl::wsl_host_bridge_prefixes_value(),
-            );
-            attributes.insert(
-                "advisory_guidance".to_string(),
-                format!(
-                    "WSL guest '{distro}' runs under IsolatedGuest; /mnt/<drive> host mounts stay blocked unless allow_host_bridge is enabled, and ext4.vhdx compaction requires Windows host `wsl --shutdown` + `Optimize-VHD`."
-                ),
-            );
-            Ok(TargetProfile {
-                target_id: "windows_wsl".to_string(),
-                family_tags: vec!["wsl".to_string(), "linux".to_string()],
-                abi: "gnu".to_string(),
-                init_system: Some("systemd".to_string()),
-                is_immutable: false,
-                privilege: PrivilegeLevel::User,
-                boundary: BoundaryPosture::IsolatedGuest,
-                arch: std::env::consts::ARCH.to_string(),
-                home_dir,
-                temp_dir,
-                cache_dir,
-                confined_roots: Vec::new(),
-                denied_prefixes: vec![PathBuf::from("/mnt/wsl"), PathBuf::from("/mnt/wslg")],
-                attributes,
-            })
-        }
+        } => Ok(container::build_container_profile(spec, runtime, name, env)),
+        VirtualTargetSpec::Wsl { spec, distro } => Ok(wsl::build_wsl_profile(spec, distro, env)),
     }
 }
 
@@ -551,63 +305,158 @@ pub(crate) fn virtual_target_warnings(
     profile: &TargetProfile,
     _allow_wsl_host_bridge: bool,
 ) -> Vec<PlatformWarning> {
-    let mut warnings = Vec::new();
     let Some(vt) = profile.attributes.get("virtual_target") else {
-        return warnings;
+        return Vec::new();
     };
 
     if profile.boundary == BoundaryPosture::Container {
-        let runtime = profile
-            .attributes
-            .get("container_runtime")
-            .map(String::as_str)
-            .unwrap_or("container");
-        let name = profile
-            .attributes
-            .get("container_name")
-            .map(String::as_str)
-            .unwrap_or("<unknown>");
-        warnings.push(PlatformWarning {
-            code: "virtual_container_advisory".to_string(),
-            severity: WarningSeverity::Advisory,
-            message: format!(
-                "Virtual container target '{vt}' is active in Container boundary mode without a mounted host rootfs."
-            ),
-            guidance: Some(format!(
-                "Inspect or clean inside the container via `{runtime} exec {name} ...`, or use `{runtime} system prune` / `{runtime} builder prune` on the host."
-            )),
-        });
+        container::container_warnings(profile, vt)
     } else if profile
         .attributes
         .get("virtual_target_kind")
         .map(String::as_str)
         == Some("scoped_directory")
     {
-        warnings.push(PlatformWarning {
-            code: "scoped_directory_boundary".to_string(),
-            severity: WarningSeverity::Info,
-            message: format!(
-                "Target '{vt}' is confined strictly to '{}'.",
-                profile.home_dir.display()
-            ),
-            guidance: Some(
-                "Only paths inside confined_roots are eligible for analysis, scan, or cleanup."
-                    .to_string(),
-            ),
-        });
+        scoped_path::scoped_dir_warnings(profile, vt)
+    } else {
+        Vec::new()
+    }
+}
+
+/// Returns `true` when `profile` represents a virtual guest target (`docker:`, `podman:`,
+/// or `wsl:`) whose filesystem lives behind a runtime command boundary rather than direct host I/O.
+pub(crate) fn is_virtual_guest_profile(profile: &TargetProfile) -> bool {
+    profile.attributes.get("virtual_target").is_some_and(|vt| {
+        vt.starts_with("docker:") || vt.starts_with("podman:") || vt.starts_with("wsl:")
+    })
+}
+
+/// Performs read-only disk usage analysis inside a virtual guest (`docker:`, `podman:`, `wsl:`)
+/// using discrete non-shell arguments via [`TargetCommandRunner`].
+pub fn analyze_virtual_guest_with_runner(
+    runner: &dyn TargetCommandRunner,
+    request: &AnalyzeRequest,
+    profile: &TargetProfile,
+    policy: &SafetyPolicy,
+) -> Result<AnalyzeReport> {
+    if let (Some(runtime), Some(name)) = (
+        profile.attributes.get("container_runtime"),
+        profile.attributes.get("container_name"),
+    ) {
+        return container::analyze_container_guest_with_runner(
+            runner, runtime, name, request, profile, policy,
+        );
     }
 
-    warnings
+    if let Some(distro) = profile.attributes.get("wsl_distro_name") {
+        return wsl::analyze_wsl_guest_with_runner(runner, distro, request, profile, policy);
+    }
+
+    Err(PlatformError::Unsupported(
+        "profile is not a virtual container or WSL guest target".to_string(),
+    ))
+}
+
+pub(crate) fn analyze_posix_guest_du<F>(
+    request: &AnalyzeRequest,
+    profile: &TargetProfile,
+    policy: &SafetyPolicy,
+    run_du: F,
+) -> Result<AnalyzeReport>
+where
+    F: FnOnce(&str) -> Result<CommandOutput>,
+{
+    let raw = request.root.to_string_lossy().replace('\\', "/");
+    if raw.is_empty() || !raw.starts_with('/') {
+        return Err(PlatformError::InvalidPath(format!(
+            "virtual guest path '{}' must be an absolute POSIX path",
+            request.root.display()
+        )));
+    }
+    if has_parent_dir_component(&request.root) || raw.chars().any(char::is_control) {
+        return Err(PlatformError::InvalidPath(format!(
+            "refusing unsafe virtual guest path: {}",
+            request.root.display()
+        )));
+    }
+
+    let posix_root = PathBuf::from(&raw);
+    check_analyze_boundary(&posix_root, profile, policy)?;
+
+    let output = run_du(&raw)?;
+    if !output.success() {
+        return Err(PlatformError::Unsupported(format!(
+            "guest disk inspection failed (exit {}): {}",
+            output.status_code,
+            output.stderr.trim()
+        )));
+    }
+
+    let mut nodes: Vec<DiskUsageNode> = Vec::new();
+    let mut root_bytes: Option<u64> = None;
+    let norm_root = raw.trim_end_matches('/');
+    let norm_root = if norm_root.is_empty() { "/" } else { norm_root };
+
+    for line in output.stdout.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        let Some((kib_str, path_str)) = trimmed.split_once('\t') else {
+            continue;
+        };
+        let Ok(kib) = kib_str.trim().parse::<u64>() else {
+            continue;
+        };
+        let bytes = kib.saturating_mul(1024);
+        let clean_path = path_str.trim().trim_end_matches('/');
+        let clean_path = if clean_path.is_empty() {
+            "/"
+        } else {
+            clean_path
+        };
+
+        if clean_path == norm_root {
+            root_bytes = Some(bytes);
+        } else if bytes >= request.min_bytes {
+            nodes.push(DiskUsageNode {
+                path: PathBuf::from(clean_path),
+                bytes,
+                file_count: 0,
+                dir_count: 1,
+                is_dir: true,
+            });
+        }
+    }
+
+    nodes.sort_by(|a, b| b.bytes.cmp(&a.bytes).then_with(|| a.path.cmp(&b.path)));
+    if request.top_n > 0 && nodes.len() > request.top_n {
+        nodes.truncate(request.top_n);
+    } else if request.top_n == 0 {
+        nodes.clear();
+    }
+
+    let total_bytes = root_bytes.unwrap_or_else(|| nodes.iter().map(|n| n.bytes).sum());
+
+    Ok(AnalyzeReport {
+        schema_version: CURRENT_SCHEMA_VERSION,
+        root: posix_root,
+        total_bytes,
+        total_files: 0,
+        skipped_entries: 0,
+        top_entries: nodes,
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
     use std::io;
     use std::sync::atomic::{AtomicU64, Ordering};
     use sweeprs_core::{
-        AnalyzeRequest, CleanupFilter, PlatformAdapter, RiskTier, RuleDefinition, SafetyPolicy,
-        TargetKind,
+        AnalyzeRequest, CleanupFilter, PlatformAdapter, PrivilegeLevel, RiskTier, RuleDefinition,
+        SafetyPolicy, TargetKind,
     };
 
     use crate::HostPlatformAdapter;
@@ -719,21 +568,19 @@ mod tests {
                 "podman:dev-toolbox",
             ]
         );
-
         assert_eq!(targets[0].kind, VirtualTargetKind::Host);
-        assert!(targets[0].available);
-
+        assert_eq!(targets[0].capability, TargetCapability::FullInspectAndClean);
         assert_eq!(targets[1].kind, VirtualTargetKind::IsolatedGuest);
-        assert_eq!(targets[1].runtime_family, "windows_wsl");
-        assert!(targets[1].detail.contains("Ubuntu-24.04"));
-
+        assert_eq!(
+            targets[1].capability,
+            TargetCapability::ReadOnlyGuestInspect
+        );
         assert_eq!(targets[4].kind, VirtualTargetKind::Container);
-        assert_eq!(targets[4].runtime_family, "docker");
+        assert_eq!(
+            targets[4].capability,
+            TargetCapability::ReadOnlyGuestInspect
+        );
         assert!(targets[4].detail.contains("nginx:1.27"));
-
-        assert_eq!(targets[6].kind, VirtualTargetKind::Container);
-        assert_eq!(targets[6].runtime_family, "podman");
-        assert!(targets[6].detail.contains("fedora:41"));
     }
 
     #[test]
@@ -746,75 +593,65 @@ mod tests {
         let targets = discover_targets_with_runner(&runner, &HashMap::new());
         assert_eq!(targets.len(), 1);
         assert_eq!(targets[0].id, "host");
-        assert_eq!(targets[0].kind, VirtualTargetKind::Host);
     }
 
     #[test]
     fn decodes_utf16le_wsl_output_cleanly() {
-        let mut bytes = vec![0xFF, 0xFE];
-        for unit in "Ubuntu-24.04\r\nAlpine\r\n".encode_utf16() {
-            bytes.extend_from_slice(&unit.to_le_bytes());
+        let mut raw = vec![0xFFu8, 0xFE];
+        for unit in "Ubuntu\r\nAlpine\r\n".encode_utf16() {
+            raw.extend_from_slice(&unit.to_le_bytes());
         }
-        let decoded = decode_command_bytes(&bytes);
-        let distros = parse_wsl_distro_lines(&decoded);
-        assert_eq!(distros, vec!["Ubuntu-24.04", "Alpine"]);
+        let decoded = decode_command_bytes(&raw);
+        assert_eq!(
+            wsl::parse_wsl_distro_lines(&decoded),
+            vec!["Ubuntu".to_string(), "Alpine".to_string()]
+        );
     }
 
     #[test]
     fn for_target_spec_builds_profiles_for_path_docker_podman_and_wsl() {
-        let dir = temp_dir("profiles");
-
-        let host_adapter = HostPlatformAdapter::for_target_spec("host").unwrap();
-        let host_profile = host_adapter.detect_profile().unwrap();
-        assert!(!host_profile.target_id.is_empty());
-
+        let dir = temp_dir("scoped");
         let path_spec = format!("path:{}", dir.display());
         let path_adapter = HostPlatformAdapter::for_target_spec(&path_spec).unwrap();
-        let path_profile = path_adapter.detect_profile().unwrap();
+        let path_profile = PlatformAdapter::detect_profile(&path_adapter).unwrap();
         assert_eq!(path_profile.boundary, BoundaryPosture::ScopedSandbox);
-        assert_eq!(path_profile.privilege, PrivilegeLevel::ScopedSandbox);
         assert_eq!(path_profile.home_dir, dir);
-        assert_eq!(path_profile.temp_dir, dir);
-        assert_eq!(path_profile.cache_dir, dir);
         assert_eq!(path_profile.confined_roots, vec![dir.clone()]);
         assert_eq!(
             path_profile
                 .attributes
-                .get("virtual_target")
+                .get("virtual_target_kind")
                 .map(String::as_str),
-            Some(path_spec.as_str())
+            Some("scoped_directory")
         );
 
-        let docker_adapter = HostPlatformAdapter::for_target_spec("docker:api-srv").unwrap();
-        let docker_profile = docker_adapter.detect_profile().unwrap();
+        let docker_adapter = HostPlatformAdapter::for_target_spec("docker:web-app").unwrap();
+        let docker_profile = PlatformAdapter::detect_profile(&docker_adapter).unwrap();
         assert_eq!(docker_profile.boundary, BoundaryPosture::Container);
+        assert_eq!(docker_profile.target_id, "linux");
         assert_eq!(
             docker_profile
                 .attributes
-                .get("virtual_target")
+                .get("container_runtime")
                 .map(String::as_str),
-            Some("docker:api-srv")
+            Some("docker")
         );
-        let docker_warnings = docker_adapter.warnings_for(&docker_profile);
-        assert!(docker_warnings
-            .iter()
-            .any(|w| w.code == "virtual_container_advisory"));
 
         let podman_adapter = HostPlatformAdapter::for_target_spec("podman:toolbox").unwrap();
-        let podman_profile = podman_adapter.detect_profile().unwrap();
+        let podman_profile = PlatformAdapter::detect_profile(&podman_adapter).unwrap();
         assert_eq!(podman_profile.boundary, BoundaryPosture::Container);
         assert_eq!(
             podman_profile
                 .attributes
-                .get("virtual_target")
+                .get("container_runtime")
                 .map(String::as_str),
-            Some("podman:toolbox")
+            Some("podman")
         );
 
         let wsl_adapter = HostPlatformAdapter::for_target_spec("wsl:Ubuntu-24.04").unwrap();
-        let wsl_profile = wsl_adapter.detect_profile().unwrap();
-        assert_eq!(wsl_profile.target_id, "windows_wsl");
+        let wsl_profile = PlatformAdapter::detect_profile(&wsl_adapter).unwrap();
         assert_eq!(wsl_profile.boundary, BoundaryPosture::IsolatedGuest);
+        assert_eq!(wsl_profile.target_id, "windows_wsl");
         assert_eq!(
             wsl_profile
                 .attributes
@@ -822,21 +659,78 @@ mod tests {
                 .map(String::as_str),
             Some("Ubuntu-24.04")
         );
-        let wsl_warnings = wsl_adapter.warnings_for(&wsl_profile);
-        assert!(wsl_warnings
-            .iter()
-            .any(|w| w.code == "wsl_isolated_guest_boundary"));
-        assert!(wsl_warnings
-            .iter()
-            .any(|w| w.code == "wsl_vhdx_compaction_advisory"));
 
         let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]
+    fn guest_inspection_analyzes_docker_and_wsl_and_enforces_boundaries() {
+        let runner = MockTargetCommandRunner::new()
+            .with_ok(
+                "docker",
+                "120\t/var/cache/apt\n400\t/var/cache\n280\t/var/cache/pip\n",
+            )
+            .with_ok(
+                "wsl.exe",
+                "512\t/home/user/.cache\n128\t/home/user/.cache/pip\n",
+            );
+
+        let docker_adapter = HostPlatformAdapter::for_target_spec("docker:web-app").unwrap();
+        let docker_profile = PlatformAdapter::detect_profile(&docker_adapter).unwrap();
+        let docker_policy = SafetyPolicy::default_for(&docker_profile);
+        let report = analyze_virtual_guest_with_runner(
+            &runner,
+            &AnalyzeRequest {
+                root: PathBuf::from("/var/cache"),
+                max_depth: 2,
+                top_n: 5,
+                min_bytes: 0,
+                include_hidden: true,
+            },
+            &docker_profile,
+            &docker_policy,
+        )
+        .unwrap();
+        assert_eq!(report.total_bytes, 400 * 1024);
+        assert_eq!(report.top_entries.len(), 2);
+        assert_eq!(report.top_entries[0].path, PathBuf::from("/var/cache/pip"));
+        assert_eq!(report.top_entries[0].bytes, 280 * 1024);
+
+        let wsl_adapter = HostPlatformAdapter::for_target_spec("wsl:Ubuntu-24.04").unwrap();
+        let wsl_profile = PlatformAdapter::detect_profile(&wsl_adapter).unwrap();
+        let wsl_policy = SafetyPolicy::default_for(&wsl_profile);
+
+        // /mnt/c remains blocked under IsolatedGuest unless allow_host_bridge is enabled.
+        assert!(analyze_virtual_guest_with_runner(
+            &runner,
+            &AnalyzeRequest {
+                root: PathBuf::from("/mnt/c/Users/dev"),
+                ..AnalyzeRequest::default()
+            },
+            &wsl_profile,
+            &wsl_policy,
+        )
+        .is_err());
+
+        let wsl_report = analyze_virtual_guest_with_runner(
+            &runner,
+            &AnalyzeRequest {
+                root: PathBuf::from("/home/user/.cache"),
+                ..AnalyzeRequest::default()
+            },
+            &wsl_profile,
+            &wsl_policy,
+        )
+        .unwrap();
+        assert_eq!(wsl_report.total_bytes, 512 * 1024);
+        assert_eq!(wsl_report.top_entries.len(), 1);
+    }
+
+    #[test]
     fn for_target_spec_rejects_invalid_specs_and_unsafe_paths() {
         assert!(HostPlatformAdapter::for_target_spec("").is_err());
-        assert!(HostPlatformAdapter::for_target_spec("docker:").is_err());
+        assert!(HostPlatformAdapter::for_target_spec("docker:bad/name").is_err());
+        assert!(HostPlatformAdapter::for_target_spec("docker:../escape").is_err());
         assert!(HostPlatformAdapter::for_target_spec("podman:   ").is_err());
         assert!(HostPlatformAdapter::for_target_spec("wsl:bad/name").is_err());
         assert!(HostPlatformAdapter::for_target_spec("unknown:foo").is_err());

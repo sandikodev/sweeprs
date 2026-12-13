@@ -1,0 +1,173 @@
+//! Docker & Podman container discovery (`docker:<name>`, `podman:<name>`),
+//! profile construction, and read-only guest disk inspection via `<runtime> exec`.
+
+use std::collections::{BTreeMap, HashMap, HashSet};
+
+use sweeprs_core::{
+    AnalyzeReport, AnalyzeRequest, BoundaryPosture, PrivilegeLevel, SafetyPolicy, TargetProfile,
+};
+
+use crate::{PlatformWarning, Result, WarningSeverity};
+
+use super::{
+    analyze_posix_guest_du, unix_guest_dirs, TargetCapability, TargetCommandRunner, VirtualTarget,
+    VirtualTargetKind,
+};
+
+pub(crate) struct ContainerPsEntry {
+    pub(crate) name: String,
+    pub(crate) image: Option<String>,
+    pub(crate) status: Option<String>,
+}
+
+pub(crate) fn discover_container_targets(
+    runner: &dyn TargetCommandRunner,
+    seen_ids: &mut HashSet<String>,
+) -> Vec<VirtualTarget> {
+    let mut targets = Vec::new();
+    for (program, runtime_label) in [("docker", "Docker"), ("podman", "Podman")] {
+        if let Ok(output) = runner.run(
+            program,
+            &["ps", "--format", "{{.Names}}\t{{.Image}}\t{{.Status}}"],
+        ) {
+            if output.success() {
+                for entry in parse_container_ps_lines(&output.stdout) {
+                    let id = format!("{program}:{}", entry.name);
+                    if seen_ids.insert(id.clone()) {
+                        let detail = match (&entry.image, &entry.status) {
+                            (Some(img), Some(status)) => {
+                                format!("image={img}, status={status}")
+                            }
+                            (Some(img), None) => format!("image={img}"),
+                            (None, Some(status)) => format!("status={status}"),
+                            (None, None) => format!("running {program} container"),
+                        };
+                        targets.push(VirtualTarget {
+                            id,
+                            kind: VirtualTargetKind::Container,
+                            capability: TargetCapability::ReadOnlyGuestInspect,
+                            label: format!("{runtime_label}: {}", entry.name),
+                            runtime_family: program.to_string(),
+                            available: true,
+                            root_path: None,
+                            detail,
+                        });
+                    }
+                }
+            }
+        }
+    }
+    targets
+}
+
+pub(crate) fn parse_container_ps_lines(stdout: &str) -> Vec<ContainerPsEntry> {
+    let mut entries = Vec::new();
+    for raw_line in stdout.lines() {
+        let cleaned = raw_line.replace(['\0', '\u{feff}'], "");
+        let trimmed = cleaned.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        let mut cols = trimmed.split('\t');
+        let Some(name) = cols
+            .next()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(ToOwned::to_owned)
+        else {
+            continue;
+        };
+        let image = cols
+            .next()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(ToOwned::to_owned);
+        let status = cols
+            .next()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(ToOwned::to_owned);
+        entries.push(ContainerPsEntry {
+            name,
+            image,
+            status,
+        });
+    }
+    entries
+}
+
+pub(crate) fn build_container_profile(
+    spec: &str,
+    runtime: &'static str,
+    name: &str,
+    env: &HashMap<String, String>,
+) -> TargetProfile {
+    let (home_dir, temp_dir, cache_dir) = unix_guest_dirs(env);
+    let mut attributes = BTreeMap::new();
+    attributes.insert("virtual_target".to_string(), spec.to_string());
+    attributes.insert("container_runtime".to_string(), runtime.to_string());
+    attributes.insert("container_name".to_string(), name.to_string());
+    attributes.insert(
+        "advisory_guidance".to_string(),
+        format!(
+            "Virtual container target '{spec}' ({runtime}); disk analysis inspects read-only via `{runtime} exec`, while mutations/pruning remain `{runtime} system prune` or `{runtime} exec {name} ...`."
+        ),
+    );
+    TargetProfile {
+        target_id: "linux".to_string(),
+        family_tags: vec![runtime.to_string(), "container".to_string()],
+        abi: "gnu".to_string(),
+        init_system: Some("container".to_string()),
+        is_immutable: false,
+        privilege: PrivilegeLevel::User,
+        boundary: BoundaryPosture::Container,
+        arch: std::env::consts::ARCH.to_string(),
+        home_dir,
+        temp_dir,
+        cache_dir,
+        confined_roots: Vec::new(),
+        denied_prefixes: Vec::new(),
+        attributes,
+    }
+}
+
+pub(crate) fn container_warnings(profile: &TargetProfile, vt: &str) -> Vec<PlatformWarning> {
+    let runtime = profile
+        .attributes
+        .get("container_runtime")
+        .map(String::as_str)
+        .unwrap_or("container");
+    let name = profile
+        .attributes
+        .get("container_name")
+        .map(String::as_str)
+        .unwrap_or("<unknown>");
+    vec![PlatformWarning {
+        code: "virtual_container_advisory".to_string(),
+        severity: WarningSeverity::Advisory,
+        message: format!(
+            "Virtual container target '{vt}' is active in Container boundary mode (read-only disk inspection enabled; mutations require explicit container commands)."
+        ),
+        guidance: Some(format!(
+            "Inspect inside '{name}' via `sweeprs --target {vt} analyze ...`, or clean/prune via `{runtime} system prune` / `{runtime} builder prune`."
+        )),
+    }]
+}
+
+/// Inspects disk usage inside a running Docker/Podman container via `<runtime> exec <name> du -sk`.
+pub(crate) fn analyze_container_guest_with_runner(
+    runner: &dyn TargetCommandRunner,
+    runtime: &str,
+    name: &str,
+    request: &AnalyzeRequest,
+    profile: &TargetProfile,
+    policy: &SafetyPolicy,
+) -> Result<AnalyzeReport> {
+    analyze_posix_guest_du(request, profile, policy, |root_str| {
+        let mut out = runner.run(runtime, &["exec", name, "du", "-sk", "-d", "1", root_str])?;
+        if !out.success() {
+            out = runner.run(runtime, &["exec", name, "du", "-sk", root_str])?;
+        }
+        Ok(out)
+    })
+}

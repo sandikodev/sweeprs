@@ -182,6 +182,7 @@ pub fn render_virtual_targets(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
                                         ui.badge(target.capability.label()).tone(
                                             match target.capability {
                                                 sweeprs_platform::TargetCapability::FullInspectAndClean => Tone::Accent,
+                                                sweeprs_platform::TargetCapability::ReadOnlyGuestInspect => Tone::Success,
                                                 sweeprs_platform::TargetCapability::ProfileAndAdvisoryOnly => Tone::Warning,
                                             },
                                         );

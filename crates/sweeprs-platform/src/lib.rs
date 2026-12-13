@@ -600,6 +600,14 @@ impl HostPlatformAdapter {
         profile: &TargetProfile,
         policy: &SafetyPolicy,
     ) -> Result<AnalyzeReport> {
+        if targets::is_virtual_guest_profile(profile) {
+            return targets::analyze_virtual_guest_with_runner(
+                &OsTargetCommandRunner,
+                request,
+                profile,
+                policy,
+            );
+        }
         analyze_disk_with_policy(request, profile, policy)
     }
 }
