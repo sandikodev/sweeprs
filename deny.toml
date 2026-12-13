@@ -34,6 +34,7 @@ allow = [
 [bans]
 multiple-versions = "warn"
 wildcards = "deny"
+allow-wildcard-paths = true
 deny = [
     { crate = "tokio", reason = "sweeprs enforces a sync-first workspace with zero async runtime requirement" },
 ]

@@ -198,12 +198,12 @@ impl PlatformDetector {
 
         #[cfg(target_os = "windows")]
         {
-            return Ok(windows_native::detect_profile(&env));
+            Ok(windows_native::detect_profile(&env))
         }
 
         #[cfg(target_os = "macos")]
         {
-            return Ok(macos::detect_profile(&env));
+            Ok(macos::detect_profile(&env))
         }
 
         #[cfg(target_os = "android")]
@@ -2123,7 +2123,9 @@ mod tests {
     use super::*;
     use std::collections::BTreeMap;
     use std::sync::atomic::{AtomicU64, Ordering};
-    use sweeprs_core::{PrivilegeLevel, QuarantineManager, RiskTier};
+    #[cfg(unix)]
+    use sweeprs_core::QuarantineManager;
+    use sweeprs_core::{PrivilegeLevel, RiskTier};
 
     static PLATFORM_TEST_COUNTER: AtomicU64 = AtomicU64::new(1);
 
@@ -2157,6 +2159,7 @@ mod tests {
         }
     }
 
+    #[cfg_attr(not(unix), allow(dead_code))]
     fn sample_rule(id: &str, paths: Vec<String>, target_kind: TargetKind) -> RuleDefinition {
         RuleDefinition {
             id: id.to_string(),

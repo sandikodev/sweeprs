@@ -3,9 +3,16 @@ name: CI
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - "**.md"
+      - "docs/**"
   pull_request:
     branches: [main]
   workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 env:
   CARGO_TERM_COLOR: always
@@ -14,6 +21,7 @@ env:
 jobs:
   rust-matrix:
     name: Rust (${{ matrix.name }})
+    if: matrix.os == 'ubuntu-latest' || github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -338,6 +346,7 @@ jobs:
 
   build-musl-cli:
     name: Build Static Linux musl Binary
+    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -370,6 +379,7 @@ jobs:
 
   container-conformance:
     name: Container Conformance (${{ matrix.image }})
+    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
     needs: build-musl-cli
     runs-on: ubuntu-latest
     strategy:
