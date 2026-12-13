@@ -11,8 +11,8 @@ mod mascot;
 use sweeprs_core::{
     format_bytes, AnalyzeRequest, ApplyRequest, CleanerEngine, CleanupCandidate, CoreError,
     DefaultCleanerEngine, EngineEvent, EventSink, ExecutionMode, ExecutionOutcome, ExecutionPlan,
-    ExecutionReport, PlatformAdapter, Result, RiskTier, RuleProvider, ScanRequest, SkippedRule,
-    TargetProfile,
+    ExecutionReport, PlatformAdapter, QuarantineEntry, Result, RiskTier, RuleProvider, ScanRequest,
+    SkippedRule, TargetProfile,
 };
 
 /// High-level lifecycle phase tracked by [`TuiViewModel`].
@@ -33,15 +33,17 @@ pub enum TuiPanel {
     SkippedRules,
     Outcomes,
     EventLog,
+    Quarantine,
 }
 
 impl TuiPanel {
     /// All panels in display tab order.
-    pub const ALL: [Self; 4] = [
+    pub const ALL: [Self; 5] = [
         Self::Candidates,
         Self::SkippedRules,
         Self::Outcomes,
         Self::EventLog,
+        Self::Quarantine,
     ];
 
     /// Cycles to the next UI panel.
@@ -50,7 +52,8 @@ impl TuiPanel {
             Self::Candidates => Self::SkippedRules,
             Self::SkippedRules => Self::Outcomes,
             Self::Outcomes => Self::EventLog,
-            Self::EventLog => Self::Candidates,
+            Self::EventLog => Self::Quarantine,
+            Self::Quarantine => Self::Candidates,
         }
     }
 
@@ -61,6 +64,7 @@ impl TuiPanel {
             "skipped_rules" | "skipped" => Self::SkippedRules,
             "outcomes" => Self::Outcomes,
             "event_log" | "events" => Self::EventLog,
+            "quarantine" => Self::Quarantine,
             _ => Self::Candidates,
         }
     }
@@ -71,6 +75,7 @@ impl TuiPanel {
             Self::SkippedRules => "Skipped Rules",
             Self::Outcomes => "Outcomes",
             Self::EventLog => "Events",
+            Self::Quarantine => "Quarantine",
         }
     }
 
@@ -80,6 +85,7 @@ impl TuiPanel {
             Self::SkippedRules => "[2] Skipped",
             Self::Outcomes => "[3] Outcomes",
             Self::EventLog => "[4] Events",
+            Self::Quarantine => "[5] Quarantine",
         }
     }
 }
@@ -151,6 +157,7 @@ pub struct TuiViewModel {
     pub apply_total: usize,
     pub apply_completed: usize,
     pub outcomes: Vec<ExecutionOutcome>,
+    pub quarantine_entries: Vec<QuarantineEntry>,
     pub report: Option<ExecutionReport>,
     pub event_log: Vec<String>,
     pub status_message: String,
@@ -183,6 +190,7 @@ impl TuiViewModel {
             apply_total: 0,
             apply_completed: 0,
             outcomes: Vec::new(),
+            quarantine_entries: Vec::new(),
             report: None,
             event_log: Vec::new(),
             status_message: "Ready".to_string(),
@@ -404,6 +412,14 @@ impl TuiViewModel {
         self.candidates.get(self.selected_index)
     }
 
+    /// Returns the currently highlighted [`QuarantineEntry`] when viewing [`TuiPanel::Quarantine`].
+    pub fn selected_quarantine_entry(&self) -> Option<&QuarantineEntry> {
+        if self.active_panel != TuiPanel::Quarantine {
+            return None;
+        }
+        self.quarantine_entries.get(self.selected_index)
+    }
+
     /// Returns apply completion ratio in `0.0..=1.0`.
     pub fn apply_progress_ratio(&self) -> f64 {
         if self.apply_total == 0 {
@@ -428,6 +444,7 @@ impl TuiViewModel {
             TuiPanel::SkippedRules => self.skipped_rules.len(),
             TuiPanel::Outcomes => self.outcomes.len(),
             TuiPanel::EventLog => self.event_log.len(),
+            TuiPanel::Quarantine => self.quarantine_entries.len(),
         }
     }
 
@@ -454,6 +471,7 @@ impl TuiViewModel {
             TuiPanel::SkippedRules => self.skipped_rules.len(),
             TuiPanel::Outcomes => self.outcomes.len(),
             TuiPanel::EventLog => self.event_log.len(),
+            TuiPanel::Quarantine => self.quarantine_entries.len(),
         }
     }
 }
@@ -659,6 +677,24 @@ fn render_active_panel(view: &TuiViewModel, mode: RenderMode, buf: &mut String) 
                 write_panel_row(buf, &row, selected, mode);
             }
         }
+        TuiPanel::Quarantine => {
+            if view.quarantine_entries.is_empty() {
+                let _ = writeln!(buf, "  (no quarantined entries)");
+                return;
+            }
+            for (idx, entry) in view.quarantine_entries.iter().enumerate() {
+                let selected = idx == view.selected_index;
+                let marker = if selected { ">" } else { " " };
+                let row = format!(
+                    "{marker} {} | {} | {} -> {}",
+                    entry.entry_id,
+                    format_bytes(entry.bytes),
+                    entry.rule_id,
+                    entry.original_path.display()
+                );
+                write_panel_row(buf, &row, selected, mode);
+            }
+        }
     }
 }
 
@@ -677,7 +713,7 @@ fn render_footer(view: &TuiViewModel, mode: RenderMode, buf: &mut String) {
         RenderMode::Plain => {
             let _ = writeln!(
                 buf,
-                "Commands (type + Enter): [n]ext [p]rev [1-4] panel [tab] [profile] [analyze] [r]escan [a]pply [q]uit"
+                "Commands (+Enter): n|j=next p|k=prev 1-5=panel tab=next r=rescan a=apply restore purge profile analyze help q=quit"
             );
         }
         RenderMode::Ansi => {
@@ -697,7 +733,7 @@ fn render_footer(view: &TuiViewModel, mode: RenderMode, buf: &mut String) {
             );
             let _ = writeln!(
                 buf,
-                "Type + Enter: \x1b[1m[n]\x1b[0mext \x1b[1m[p]\x1b[0mrev \x1b[1m[1-4]\x1b[0mpanel \x1b[1m[tab]\x1b[0m \x1b[1mprofile\x1b[0m \x1b[1manalyze\x1b[0m \x1b[1m[r]\x1b[0mescan \x1b[1m[a]\x1b[0mpply \x1b[1m[q]\x1b[0muit"
+                "Commands (+Enter): \x1b[1mn\x1b[0m|\x1b[1mj\x1b[0m=next \x1b[1mp\x1b[0m|\x1b[1mk\x1b[0m=prev \x1b[1m1-5\x1b[0m=panel \x1b[1mtab\x1b[0m=next \x1b[1mr\x1b[0m=rescan \x1b[1ma\x1b[0m=apply \x1b[1mrestore\x1b[0m \x1b[1mpurge\x1b[0m \x1b[1mprofile\x1b[0m \x1b[1manalyze\x1b[0m \x1b[1mhelp\x1b[0m \x1b[1mq\x1b[0m=quit"
             );
         }
     }
@@ -900,6 +936,84 @@ impl<P: PlatformAdapter, R: RuleProvider> TuiHost<P, R> {
         }
     }
 
+    /// Refreshes the list of quarantined entries from the engine's [`QuarantineManager`].
+    pub fn refresh_quarantine(&self) -> Result<Vec<QuarantineEntry>> {
+        match self.engine.quarantine_manager().list(None) {
+            Ok(entries) => {
+                if let Ok(mut guard) = self.model.lock() {
+                    guard.quarantine_entries = entries.clone();
+                    guard.clamp_selection();
+                }
+                Ok(entries)
+            }
+            Err(err) => {
+                if let Ok(mut guard) = self.model.lock() {
+                    guard.set_error(err.to_string());
+                }
+                Err(err)
+            }
+        }
+    }
+
+    /// Restores a quarantined entry by `entry_id`, or the currently selected entry on
+    /// [`TuiPanel::Quarantine`] when `entry_id` is `None`.
+    pub fn restore_quarantine(&self, entry_id: Option<&str>) -> Result<QuarantineEntry> {
+        let id = self.resolve_quarantine_entry_id(entry_id, "restore")?;
+        match self.engine.quarantine_manager().restore(&id, false) {
+            Ok(entry) => {
+                if let Ok(mut guard) = self.model.lock() {
+                    let msg = format!("Restored {id} -> {}", entry.original_path.display());
+                    guard.status_message = msg.clone();
+                    guard.push_log(msg);
+                }
+                let _ = self.refresh_quarantine();
+                Ok(entry)
+            }
+            Err(err) => {
+                if let Ok(mut guard) = self.model.lock() {
+                    guard.set_error(err.to_string());
+                }
+                Err(err)
+            }
+        }
+    }
+
+    /// Permanently purges a quarantined entry by `entry_id`, or the currently selected entry on
+    /// [`TuiPanel::Quarantine`] when `entry_id` is `None`.
+    pub fn purge_quarantine(&self, entry_id: Option<&str>) -> Result<QuarantineEntry> {
+        let id = self.resolve_quarantine_entry_id(entry_id, "purge")?;
+        match self.engine.quarantine_manager().purge(&id) {
+            Ok(entry) => {
+                if let Ok(mut guard) = self.model.lock() {
+                    let msg = format!("Purged {id} ({})", format_bytes(entry.bytes));
+                    guard.status_message = msg.clone();
+                    guard.push_log(msg);
+                }
+                let _ = self.refresh_quarantine();
+                Ok(entry)
+            }
+            Err(err) => {
+                if let Ok(mut guard) = self.model.lock() {
+                    guard.set_error(err.to_string());
+                }
+                Err(err)
+            }
+        }
+    }
+
+    fn resolve_quarantine_entry_id(&self, explicit: Option<&str>, verb: &str) -> Result<String> {
+        if let Some(id) = explicit.map(str::trim).filter(|id| !id.is_empty()) {
+            return Ok(id.to_string());
+        }
+        let mut guard = self.model.lock().expect("TuiViewModel mutex poisoned");
+        if let Some(entry) = guard.selected_quarantine_entry() {
+            return Ok(entry.entry_id.clone());
+        }
+        let msg = format!("Switch to [5] Quarantine and select an entry, or pass '{verb} <id>'");
+        guard.status_message = msg.clone();
+        Err(CoreError::InvalidArgument(msg))
+    }
+
     /// Parses and executes a single interactive command line against the host.
     pub fn handle_command(&self, raw_input: &str) -> CommandAction {
         match TuiCommand::parse(raw_input) {
@@ -915,14 +1029,24 @@ impl<P: PlatformAdapter, R: RuleProvider> TuiHost<P, R> {
             }
             Ok(TuiCommand::SwitchPanel(panel)) => {
                 self.update_view(|vm| vm.switch_panel(panel));
+                if panel == TuiPanel::Quarantine {
+                    let _ = self.refresh_quarantine();
+                }
                 CommandAction::Redraw
             }
             Ok(TuiCommand::NextPanel) => {
-                self.update_view(|vm| vm.next_panel());
+                let next_panel = self.update_view(|vm| {
+                    vm.next_panel();
+                    vm.active_panel
+                });
+                if next_panel == TuiPanel::Quarantine {
+                    let _ = self.refresh_quarantine();
+                }
                 CommandAction::Redraw
             }
             Ok(TuiCommand::Rescan) => {
                 let _ = self.scan(&ScanRequest::default());
+                let _ = self.refresh_quarantine();
                 CommandAction::Redraw
             }
             Ok(TuiCommand::Profile) => {
@@ -935,11 +1059,29 @@ impl<P: PlatformAdapter, R: RuleProvider> TuiHost<P, R> {
             }
             Ok(TuiCommand::ApplyQuarantine) => {
                 let _ = self.apply_current_plan(ExecutionMode::Quarantine);
+                let _ = self.refresh_quarantine();
+                CommandAction::Redraw
+            }
+            Ok(TuiCommand::Restore(id)) => {
+                let _ = self.restore_quarantine(id.as_deref());
+                CommandAction::Redraw
+            }
+            Ok(TuiCommand::Purge(id)) => {
+                let _ = self.purge_quarantine(id.as_deref());
+                CommandAction::Redraw
+            }
+            Ok(TuiCommand::Help) => {
+                self.update_view(|vm| {
+                    let help = "Help: n/j=next p/k=prev 1-5=panel tab=next-panel r=rescan a=apply restore [id] purge [id] target <spec> profile analyze q=quit";
+                    vm.status_message = help.to_string();
+                    vm.push_log(help.to_string());
+                });
                 CommandAction::Redraw
             }
             Err(unknown) => {
                 self.update_view(|vm| {
-                    vm.status_message = format!("Unknown command '{unknown}'");
+                    vm.status_message =
+                        format!("Unknown command '{unknown}' (type 'help' + Enter)");
                 });
                 CommandAction::Redraw
             }
@@ -948,7 +1090,7 @@ impl<P: PlatformAdapter, R: RuleProvider> TuiHost<P, R> {
 }
 
 /// Interactive command parsed from user terminal input.
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum TuiCommand {
     Noop,
     NextItem,
@@ -959,6 +1101,9 @@ pub enum TuiCommand {
     Analyze,
     Rescan,
     ApplyQuarantine,
+    Restore(Option<String>),
+    Purge(Option<String>),
+    Help,
     Quit,
 }
 
@@ -966,6 +1111,24 @@ impl TuiCommand {
     /// Parses a trimmed interactive line into a [`TuiCommand`].
     pub fn parse(raw_input: &str) -> std::result::Result<Self, String> {
         let cmd = raw_input.trim();
+        if let Some(arg) = cmd.strip_prefix("restore") {
+            if arg.is_empty() {
+                return Ok(Self::Restore(None));
+            }
+            if let Some(rest) = arg.strip_prefix(char::is_whitespace) {
+                let id = rest.trim();
+                return Ok(Self::Restore((!id.is_empty()).then(|| id.to_string())));
+            }
+        }
+        if let Some(arg) = cmd.strip_prefix("purge") {
+            if arg.is_empty() {
+                return Ok(Self::Purge(None));
+            }
+            if let Some(rest) = arg.strip_prefix(char::is_whitespace) {
+                let id = rest.trim();
+                return Ok(Self::Purge((!id.is_empty()).then(|| id.to_string())));
+            }
+        }
         match cmd {
             "" => Ok(Self::Noop),
             "q" | "quit" | "exit" => Ok(Self::Quit),
@@ -975,11 +1138,13 @@ impl TuiCommand {
             "2" => Ok(Self::SwitchPanel(TuiPanel::SkippedRules)),
             "3" => Ok(Self::SwitchPanel(TuiPanel::Outcomes)),
             "4" => Ok(Self::SwitchPanel(TuiPanel::EventLog)),
+            "5" | "quarantine" | "qlist" => Ok(Self::SwitchPanel(TuiPanel::Quarantine)),
             "tab" => Ok(Self::NextPanel),
             "profile" => Ok(Self::Profile),
             "analyze" => Ok(Self::Analyze),
             "r" | "rescan" => Ok(Self::Rescan),
             "a" | "apply" => Ok(Self::ApplyQuarantine),
+            "help" | "?" => Ok(Self::Help),
             other => Err(other.to_string()),
         }
     }
@@ -1340,9 +1505,10 @@ mod tests {
         // Panel tab bar and bottom status/keybinding bar
         assert!(frame.contains("\x1b[1;7m [1] Candidates (4) \x1b[0m"));
         assert!(frame.contains("\x1b[2m [2] Skipped (0) \x1b[0m"));
+        assert!(frame.contains("\x1b[2m [5] Quarantine (0) \x1b[0m"));
         assert!(frame.contains("\x1b[1;37;44m STATUS: PlanReady | Candidates |"));
-        assert!(frame.contains("\x1b[1m[n]\x1b[0mext"));
-        assert!(frame.contains("\x1b[1m[q]\x1b[0muit"));
+        assert!(frame.contains("Commands (+Enter): \x1b[1mn\x1b[0m|\x1b[1mj\x1b[0m=next"));
+        assert!(frame.contains("\x1b[1mq\x1b[0m=quit"));
 
         // PlainTextRenderer remains free of ANSI escape sequences
         let plain = PlainTextRenderer::new().render(&vm);
@@ -1416,15 +1582,38 @@ mod tests {
         assert_eq!(host.snapshot().active_panel, TuiPanel::Candidates);
 
         assert_eq!(host.handle_command("bogus"), CommandAction::Redraw);
-        assert_eq!(host.snapshot().status_message, "Unknown command 'bogus'");
+        assert_eq!(
+            host.snapshot().status_message,
+            "Unknown command 'bogus' (type 'help' + Enter)"
+        );
+
+        assert_eq!(host.handle_command("help"), CommandAction::Redraw);
+        assert!(host.snapshot().status_message.starts_with("Help:"));
 
         assert_eq!(host.handle_command("a"), CommandAction::Redraw);
         let after_apply = host.snapshot();
         assert_eq!(after_apply.phase, TuiPhase::Completed);
         assert_eq!(after_apply.active_panel, TuiPanel::Outcomes);
         assert_eq!(after_apply.outcomes.len(), 2);
+        assert_eq!(after_apply.quarantine_entries.len(), 2);
         assert!(!dir_a.exists());
         assert!(!dir_b.exists());
+
+        // Switch to Quarantine panel and restore the first entry interactively
+        assert_eq!(host.handle_command("5"), CommandAction::Redraw);
+        let q_snap = host.snapshot();
+        assert_eq!(q_snap.active_panel, TuiPanel::Quarantine);
+        assert_eq!(q_snap.quarantine_entries.len(), 2);
+        let first_restored_path = q_snap.quarantine_entries[0].original_path.clone();
+
+        assert_eq!(host.handle_command("restore"), CommandAction::Redraw);
+        let after_restore = host.snapshot();
+        assert_eq!(after_restore.quarantine_entries.len(), 1);
+        assert!(first_restored_path.exists());
+
+        // Purge the remaining quarantined entry interactively
+        assert_eq!(host.handle_command("purge"), CommandAction::Redraw);
+        assert!(host.snapshot().quarantine_entries.is_empty());
 
         assert_eq!(host.handle_command("q"), CommandAction::Exit);
 
