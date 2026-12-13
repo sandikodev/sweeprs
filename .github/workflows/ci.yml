@@ -21,7 +21,6 @@ env:
 jobs:
   rust-matrix:
     name: Rust (${{ matrix.name }})
-    if: matrix.os == 'ubuntu-latest' || github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -35,6 +34,15 @@ jobs:
             os: ubuntu-latest
             target: x86_64-unknown-linux-musl
             musl: true
+
+  rust-cross-os:
+    name: Rust (${{ matrix.name }})
+    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
           - name: macos
             os: macos-latest
             target: ""
@@ -43,6 +51,25 @@ jobs:
             os: windows-latest
             target: ""
             musl: false
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust stable toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Cache Cargo artifacts
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.name }}
+
+      - name: Run Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Run Workspace Tests
+        run: cargo test --workspace --locked
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
