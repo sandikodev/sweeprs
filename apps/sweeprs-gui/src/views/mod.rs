@@ -8,6 +8,7 @@ pub mod tools;
 
 use cpui::{Color, IconName, Style, Tone, Ui};
 use sweeprs_core::{ExecutionMode, ExecutionOutcome, RiskTier};
+use sweeprs_gui_core::design_tokens::{NAV_ROW_H, RAIL_W, SIDEBAR_W};
 use sweeprs_gui_core::{GuiTab, MenuLayout, format_bytes};
 
 use crate::state::{BannerTone, SweeprsApp};
@@ -69,12 +70,13 @@ pub fn render_main_window(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
 
     render_permanent_delete_dialog(app, ui);
     render_running_browsers_dialog(app, ui);
+    render_target_switcher_dialog(app, ui);
 }
 
 fn render_sidebar(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
     let sidebar_bg = Color::hex(0x1f2634);
     let collapsed = app.prefs.sidebar_collapsed;
-    let width = if collapsed { 66.0 } else { 236.0 };
+    let width = if collapsed { RAIL_W } else { SIDEBAR_W };
     let q_count = app.quarantine_entries.len();
 
     ui.container(
@@ -108,8 +110,12 @@ fn render_sidebar(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
                 }
                 let (_, menu_resp) = ui
                     .row()
+                    .w(32.0)
+                    .h(32.0)
                     .p(6)
                     .rounded(6)
+                    .items_center()
+                    .justify_center()
                     .hover(|s| s.bg(Color::hex(0x2f3747)))
                     .children_with_response(|ui| {
                         ui.icon(IconName::Menu).text_color(Color::hex(0xe2e8f0));
@@ -123,7 +129,7 @@ fn render_sidebar(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
         ui.scroll().fill().children(|ui| {
             ui.column().w_fill().gap(2).children(|ui| {
                 if app.prefs.menu_layout == MenuLayout::Categorized && !collapsed {
-                    sidebar_section_label(ui, "CLEAN OUT CLUTTER");
+                    sidebar_section_label(ui, "Clean out clutter");
                 }
                 sidebar_nav_btn(
                     app,
@@ -163,19 +169,18 @@ fn render_sidebar(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
                 );
 
                 if app.prefs.menu_layout == MenuLayout::Categorized && !collapsed {
-                    sidebar_section_label(ui, "SYSTEM & RECOVERY");
+                    sidebar_section_label(ui, "System & recovery");
                 }
-                let sys_badge = app
-                    .system_snapshot
-                    .as_ref()
-                    .map(|s| s.startup_entries.len().to_string());
+                // No badge on Startup: a bare entry count there is not
+                // actionable (ADR 0008 badge audit). Quarantine keeps its
+                // count below because it maps to a concrete action.
                 sidebar_nav_btn(
                     app,
                     ui,
                     GuiTab::StartupAndApps,
                     IconName::Zap,
                     "Startup & Apps",
-                    sys_badge.as_deref(),
+                    None,
                     collapsed,
                 );
                 let q_badge = (q_count > 0).then(|| q_count.to_string());
@@ -190,22 +195,15 @@ fn render_sidebar(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
                 );
 
                 if app.prefs.menu_layout == MenuLayout::Categorized && !collapsed {
-                    sidebar_section_label(ui, "ENVIRONMENT");
+                    sidebar_section_label(ui, "Environment");
                 }
-                let t_badge = app.bootstrap.as_ref().map(|b| {
-                    b.available_targets
-                        .iter()
-                        .filter(|t| t.available)
-                        .count()
-                        .to_string()
-                });
                 sidebar_nav_btn(
                     app,
                     ui,
                     GuiTab::VirtualTargets,
                     IconName::Server,
                     "Virtual Targets",
-                    t_badge.as_deref(),
+                    None,
                     collapsed,
                 );
                 sidebar_nav_btn(
@@ -252,9 +250,6 @@ fn render_sidebar(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
                 .text_sm()
                 .text_color(Color::hex(0xaeb9ca))
                 .truncate();
-                ui.text("MIT OR Apache-2.0 • sandikodev")
-                    .text_sm()
-                    .text_color(Color::hex(0xaeb9ca));
             });
         }
     });
@@ -298,26 +293,30 @@ fn sidebar_nav_btn(
         )
     };
 
-    let (_, resp) = ui
+    let mut row = ui
         .row()
         .w_fill()
-        .px(10)
-        .py(7)
+        .h(NAV_ROW_H)
         .gap(10)
         .items_center()
         .rounded(6)
         .bg(bg)
-        .hover(|s| s.bg(hover_bg))
-        .children_with_response(|ui| {
-            ui.icon(icon).text_color(icon_fg);
-            if !collapsed {
-                ui.text(label).font_bold().text_color(fg).truncate();
-                ui.spacer();
-                if let Some(b) = badge {
-                    ui.text(b).text_sm().text_color(badge_fg);
-                }
+        .hover(|s| s.bg(hover_bg));
+    row = if collapsed {
+        row.px(0).py(0).justify_center()
+    } else {
+        row.px(10).py(7)
+    };
+    let (_, resp) = row.children_with_response(|ui| {
+        ui.icon(icon).text_color(icon_fg);
+        if !collapsed {
+            ui.text(label).font_bold().text_color(fg).truncate();
+            ui.spacer();
+            if let Some(b) = badge {
+                ui.text(b).text_sm().text_color(badge_fg);
             }
-        });
+        }
+    });
 
     if collapsed {
         ui.tooltip(&resp, label);
@@ -345,53 +344,109 @@ fn render_topbar(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
             ui.heading(app.active_tab.title());
             ui.spacer();
 
+            // One persistent target chip (ADR 0008): the friendly label is
+            // always visible; switching happens in the target switcher
+            // sheet, never in an inline bar that pushes page content down.
             if let Some(boot) = &app.bootstrap {
-                let targets: Vec<(String, String)> = boot
+                let current = boot
                     .available_targets
                     .iter()
-                    .filter(|t| t.available)
-                    .map(|t| (t.id.clone(), t.label.clone()))
-                    .collect();
-                let mut current = boot.target_spec.clone();
-                if !targets.is_empty() && targets.iter().any(|(id, _)| id == &current) {
-                    if ui.select(&mut current, &targets).w(220.0).changed() {
-                        app.request_target_switch(&current);
-                    }
-                } else {
-                    ui.badge(&boot.target_spec).tone(Tone::Accent);
+                    .find(|t| t.id == boot.target_spec);
+                let label = current
+                    .map(|t| t.label.clone())
+                    .unwrap_or_else(|| boot.target_spec.clone());
+                let read_only = current.is_some_and(|t| {
+                    t.capability
+                        == sweeprs_platform::targets::TargetCapability::ReadOnlyGuestInspect
+                }) || boot
+                    .profile
+                    .attributes
+                    .get("execution_capability")
+                    .is_some_and(|v| v == "read_only_guest_inspect");
+                if ui.button(label).icon(IconName::Server).outline().clicked() {
+                    app.target_switch_error = None;
+                    ui.open_dialog("target_switcher");
+                }
+                if read_only {
+                    ui.badge("Read-only").tone(Tone::Accent);
                 }
             }
-
-            if ui
-                .button("Custom target…")
-                .icon(IconName::Server)
-                .outline()
-                .small()
-                .clicked()
-            {
-                app.show_custom_target_bar = !app.show_custom_target_bar;
-            }
         });
+    });
+}
 
-        if app.show_custom_target_bar {
-            ui.row().w_fill().gap(8).items_center().children(|ui| {
-                ui.text("Target:").font_bold();
-                ui.text_input(&mut app.custom_target_input)
-                    .placeholder("host | wsl:Ubuntu | docker:<name> | path:<dir>")
-                    .w_fill();
-                if ui.button("Switch").primary().small().clicked() {
+/// Target switcher sheet (ADR 0008): discovered targets first, raw spec
+/// syntax only in the Advanced field with inline validation.
+fn render_target_switcher_dialog(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
+    let Some(boot) = &app.bootstrap else {
+        return;
+    };
+    let targets = boot.available_targets.clone();
+    let current_spec = boot.target_spec.clone();
+
+    ui.dialog("target_switcher")
+        .title("Switch target")
+        .children(|ui| {
+            ui.text(
+                "Choose where sweeprs works. Guest targets are read-only: looking inside is allowed, but changing files there still needs that workspace's own tools.",
+            )
+            .muted();
+            for target in &targets {
+                let is_current = target.id == current_spec;
+                ui.row().w_fill().items_center().gap(8).children(|ui| {
+                    ui.icon(IconName::Server);
+                    ui.column().w_fill().gap(1).children(|ui| {
+                        ui.text(&target.label).font_bold();
+                        ui.text(&target.detail).text_sm().muted().truncate();
+                    });
+                    let read_only = target.capability
+                        == sweeprs_platform::targets::TargetCapability::ReadOnlyGuestInspect;
+                    if read_only {
+                        ui.badge("Read-only").tone(Tone::Accent);
+                    }
+                    if is_current {
+                        ui.badge("Current");
+                    } else if target.available {
+                        if ui.button("Work here").outline().small().clicked() {
+                            let spec = target.id.clone();
+                            app.target_switch_error = None;
+                            ui.close_dialog("target_switcher");
+                            app.request_target_switch(&spec);
+                        }
+                    } else {
+                        ui.badge("Unavailable");
+                    }
+                });
+            }
+            ui.field("Advanced: custom target")
+                .children(|ui| {
+                    ui.text_input(&mut app.custom_target_input)
+                        .placeholder("wsl:Ubuntu, docker:<name>, or path:<dir>")
+                        .w_fill();
+                    if let Some(err) = &app.target_switch_error {
+                        ui.alert(err.clone()).danger();
+                    }
+                });
+            ui.row().w_fill().gap(8).justify_end().children(|ui| {
+                if ui.button("Cancel").outline().clicked() {
+                    app.target_switch_error = None;
+                    ui.close_dialog("target_switcher");
+                }
+                if ui.button("Switch").primary().clicked() {
                     let spec = app.custom_target_input.trim().to_string();
-                    if !spec.is_empty() {
-                        app.show_custom_target_bar = false;
+                    if spec.is_empty() {
+                        app.target_switch_error = Some(
+                            "Enter a target spec such as wsl:Ubuntu, docker:<name>, or path:<dir>."
+                                .to_string(),
+                        );
+                    } else {
+                        app.target_switch_error = None;
+                        ui.close_dialog("target_switcher");
                         app.request_target_switch(&spec);
                     }
                 }
-                if ui.button("Cancel").ghost().small().clicked() {
-                    app.show_custom_target_bar = false;
-                }
             });
-        }
-    });
+        });
 }
 
 /// Maximum per-item outcomes rendered expanded; larger runs show this subset

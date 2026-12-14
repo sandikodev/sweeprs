@@ -111,7 +111,9 @@ pub struct SweeprsApp {
     pub risk_ceiling: RiskTier,
     pub include_hidden: bool,
     pub custom_target_input: String,
-    pub show_custom_target_bar: bool,
+    /// Inline validation message for the target switcher sheet's custom
+    /// spec field (ADR 0008); cleared on open and on successful switch.
+    pub target_switch_error: Option<String>,
 
     // Scan / progress indicator
     pub busy_label: Option<String>,
@@ -213,7 +215,7 @@ impl SweeprsApp {
             risk_ceiling: RiskTier::Safe,
             include_hidden: false,
             custom_target_input,
-            show_custom_target_bar: false,
+            target_switch_error: None,
             busy_label: Some("Initializing sweeprs engine...".to_string()),
             progress_fraction: 0.1,
             scan_cancel_requested: false,

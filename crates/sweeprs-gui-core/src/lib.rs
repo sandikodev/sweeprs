@@ -5,6 +5,7 @@
 //! remain strictly in `sweeprs-core`, `sweeprs-rules`, and `sweeprs-platform`.
 
 pub mod controller;
+pub mod design_tokens;
 pub mod preferences;
 pub mod tray;
 

@@ -15,6 +15,7 @@ impl SweeprsApp {
                         self.dup_root_input = boot.profile.home_dir.display().to_string();
                     }
                     self.custom_target_input = boot.target_spec.clone();
+                    self.target_switch_error = None;
                     // Sync the host-bridge switch from the worker's effective
                     // policy (launch, toggle rebuild, and target switch all
                     // arrive here as Bootstrapped).
