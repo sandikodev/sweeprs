@@ -323,7 +323,7 @@ pub fn render_settings(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
                         if ui
                             .checkbox(
                                 &mut app.prefs.minimize_to_tray,
-                                "Keep running in system tray when main window closes",
+                                "Keep running in the system tray when the main window closes (saved preference — not yet applied by this build)",
                             )
                             .changed()
                         {
@@ -408,7 +408,7 @@ pub fn render_settings(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
             }
             SettingsSubTab::Scheduling => {
                 ui.card().w_fill().children(|ui| {
-                    ui.heading("Scheduled Hygiene (Tray Reminder / Dry-Run)");
+                    ui.heading("Scheduled maintenance preferences");
                     if ui
                         .switch(&mut app.prefs.schedule_enabled, "Enable scheduled maintenance")
                         .changed()
@@ -424,7 +424,7 @@ pub fn render_settings(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
                             app.save_preferences();
                         }
                     });
-                    ui.text("Preferences stored cleanly in TOML; CLI/systemd/Task Scheduler templates live in packaging/.")
+                    ui.text("Saved in config.toml. sweeprs does not run scheduled tasks by itself — to schedule runs, use the systemd/launchd/Task Scheduler templates in packaging/.")
                         .text_sm()
                         .muted();
                 });
@@ -433,6 +433,8 @@ pub fn render_settings(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
                 ui.column().w_fill().gap(12).children(|ui| {
                     ui.card().w_fill().children(|ui| {
                         ui.heading("Custom Include Folders");
+                        ui.text("Saved preference — folders recorded here for reference; scans use each rule's own paths.")
+                            .muted();
                         ui.row().w_fill().gap(8).children(|ui| {
                             ui.text_input(&mut app.configure_include_input)
                                 .placeholder("/path/to/custom/cache")
@@ -464,6 +466,8 @@ pub fn render_settings(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
 
                     ui.card().w_fill().children(|ui| {
                         ui.heading("Excluded Glob Patterns");
+                        ui.text("Saved preference — patterns recorded here for reference; scans apply each rule's own exclude patterns.")
+                            .muted();
                         ui.row().w_fill().gap(8).children(|ui| {
                             ui.text_input(&mut app.configure_exclude_input)
                                 .placeholder("*.lock | *.sqlite")

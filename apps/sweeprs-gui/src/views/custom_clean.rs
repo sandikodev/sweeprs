@@ -440,7 +440,7 @@ fn render_configure_sheet(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
             ui.scroll().fill().children(|ui| match app.configure_tab {
                 ConfigureTab::Cookies => {
                     ui.column().w_fill().gap(8).children(|ui| {
-                        ui.text("Trusted sites kept during browser cleaning:")
+                        ui.text("Trusted sites (saved preference — recorded in your config; browser cleaning currently follows each rule's own settings):")
                             .font_bold();
                         ui.row().w_fill().gap(6).children(|ui| {
                             ui.text_input(&mut app.configure_cookie_input)
@@ -499,7 +499,7 @@ fn render_configure_sheet(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
                             app.prefs.min_age_hours_temp = u64::from(hours);
                             app.save_preferences();
                         }
-                        ui.text("Default rule metadata uses 24-48h age guards to avoid active app temp locks.")
+                        ui.text("Saved preference — informational for now: temp rules enforce their own per-rule minimum age; this value does not override them.")
                             .text_sm()
                             .muted();
                     });
