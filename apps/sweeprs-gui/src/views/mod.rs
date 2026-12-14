@@ -134,6 +134,14 @@ fn render_sidebar(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
                     app.prefs.sidebar_collapsed = !app.prefs.sidebar_collapsed;
                     app.save_preferences();
                 }
+                ui.tooltip(
+                    &menu_resp,
+                    if collapsed {
+                        "Expand sidebar"
+                    } else {
+                        "Collapse sidebar"
+                    },
+                );
             });
 
         ui.scroll().fill().children(|ui| {
