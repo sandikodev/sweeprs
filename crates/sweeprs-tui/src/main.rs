@@ -4,7 +4,9 @@ use std::io::{self, BufRead, IsTerminal, Write};
 use std::process::ExitCode;
 
 use sweeprs_core::{ScanRequest, TuiRendererMode};
+use sweeprs_platform::config::load_effective_config;
 use sweeprs_platform::runtime::build_host_runtime_for_target;
+use sweeprs_platform::PlatformDetector;
 use sweeprs_rules::TomlRuleProvider;
 use sweeprs_tui::{
     AnsiRenderer, CommandAction, PlainTextRenderer, TerminalRenderer, TuiHost, TuiPanel,
@@ -63,14 +65,44 @@ fn parse_args(args: &[String]) -> Result<CliArgs, String> {
     Ok(parsed)
 }
 
-fn select_renderer(args: &[String], is_tty: bool, no_color: bool) -> Box<dyn TerminalRenderer> {
-    if args.iter().any(|arg| arg == "--plain") {
-        return Box::new(PlainTextRenderer::new());
+/// Resolves whether to use the ANSI renderer. Precedence: `--plain` > `--ansi`
+/// > configured `[tui].renderer` (`Auto` = TTY and `NO_COLOR` unset).
+fn resolve_ansi_mode(
+    plain: bool,
+    ansi_flag: bool,
+    configured: TuiRendererMode,
+    is_tty: bool,
+    no_color: bool,
+) -> bool {
+    if plain {
+        return false;
     }
-    if args.iter().any(|arg| arg == "--ansi") || (is_tty && !no_color) {
-        return Box::new(AnsiRenderer::new());
+    if ansi_flag {
+        return true;
     }
-    Box::new(PlainTextRenderer::new())
+    match configured {
+        TuiRendererMode::Plain => false,
+        TuiRendererMode::Ansi => true,
+        TuiRendererMode::Auto => is_tty && !no_color,
+    }
+}
+
+/// Resolves the initial target spec before any host is built: an explicit
+/// `--target` wins, otherwise `[general].default_target` from the universal
+/// config, otherwise `"host"`. This keeps startup to a single host build.
+fn resolve_initial_target(cli_target: Option<&str>) -> String {
+    if let Some(spec) = cli_target {
+        return spec.to_string();
+    }
+    let configured = PlatformDetector::new()
+        .detect_profile()
+        .ok()
+        .and_then(|profile| load_effective_config(&profile, None).ok())
+        .map(|(_, cfg)| cfg.general.default_target.trim().to_string());
+    match configured {
+        Some(spec) if !spec.is_empty() => spec,
+        _ => "host".to_string(),
+    }
 }
 
 fn build_host_for_target(
@@ -122,34 +154,16 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         return Ok(());
     }
 
-    let initial_target = cli.target.as_deref().unwrap_or("host");
-    let (mut host, mut cfg) = build_host_for_target(initial_target, None)?;
-    if cli.target.is_none() {
-        let configured_target = cfg.general.default_target.trim();
-        if !configured_target.is_empty() && configured_target != "host" {
-            let (rebuilt_host, rebuilt_cfg) = build_host_for_target(configured_target, None)?;
-            host = rebuilt_host;
-            cfg = rebuilt_cfg;
-        }
-    }
+    let initial_target = resolve_initial_target(cli.target.as_deref());
+    let (mut host, cfg) = build_host_for_target(&initial_target, None)?;
 
     let is_tty = io::stdout().is_terminal();
     let no_color = std::env::var_os("NO_COLOR").is_some();
-    let use_ansi = if cli.plain {
-        false
-    } else if cli.ansi {
-        true
-    } else {
-        match cfg.tui.renderer {
-            TuiRendererMode::Plain => false,
-            TuiRendererMode::Ansi => true,
-            TuiRendererMode::Auto => is_tty && !no_color,
-        }
-    };
+    let use_ansi = resolve_ansi_mode(cli.plain, cli.ansi, cfg.tui.renderer, is_tty, no_color);
     let renderer: Box<dyn TerminalRenderer> = if use_ansi {
         Box::new(AnsiRenderer::new())
     } else {
-        select_renderer(&args, is_tty, no_color)
+        Box::new(PlainTextRenderer::new())
     };
 
     print_frame(&renderer.render(&host.snapshot()))?;
@@ -227,21 +241,71 @@ mod tests {
     #[test]
     fn renderer_selection_respects_tty_no_color_and_flags() {
         let vm = TuiViewModel::new();
-        assert!(select_renderer(&[], true, false)
-            .render(&vm)
-            .starts_with("\x1b[2J\x1b[H"));
-        assert!(!select_renderer(&[], true, true)
-            .render(&vm)
-            .contains('\x1b'));
-        assert!(!select_renderer(&[], false, false)
-            .render(&vm)
-            .contains('\x1b'));
-        assert!(!select_renderer(&["--plain".to_string()], true, false)
-            .render(&vm)
-            .contains('\x1b'));
-        assert!(select_renderer(&["--ansi".to_string()], false, true)
-            .render(&vm)
-            .starts_with("\x1b[2J\x1b[H"));
+        let render = |ansi: bool| {
+            let renderer: Box<dyn TerminalRenderer> = if ansi {
+                Box::new(AnsiRenderer::new())
+            } else {
+                Box::new(PlainTextRenderer::new())
+            };
+            renderer.render(&vm)
+        };
+        // Auto: TTY without NO_COLOR -> ANSI; NO_COLOR or non-TTY -> plain.
+        assert!(render(resolve_ansi_mode(
+            false,
+            false,
+            TuiRendererMode::Auto,
+            true,
+            false
+        ))
+        .starts_with("\x1b[2J\x1b[H"));
+        assert!(!render(resolve_ansi_mode(
+            false,
+            false,
+            TuiRendererMode::Auto,
+            true,
+            true
+        ))
+        .contains('\x1b'));
+        assert!(!render(resolve_ansi_mode(
+            false,
+            false,
+            TuiRendererMode::Auto,
+            false,
+            false
+        ))
+        .contains('\x1b'));
+        // --plain wins over everything; --ansi wins over NO_COLOR/non-TTY.
+        assert!(!render(resolve_ansi_mode(
+            true,
+            false,
+            TuiRendererMode::Ansi,
+            true,
+            false
+        ))
+        .contains('\x1b'));
+        assert!(render(resolve_ansi_mode(
+            false,
+            true,
+            TuiRendererMode::Auto,
+            false,
+            true
+        ))
+        .starts_with("\x1b[2J\x1b[H"));
+        // Configured Plain/Ansi short-circuit Auto detection.
+        assert!(!resolve_ansi_mode(
+            false,
+            false,
+            TuiRendererMode::Plain,
+            true,
+            false
+        ));
+        assert!(resolve_ansi_mode(
+            false,
+            false,
+            TuiRendererMode::Ansi,
+            false,
+            true
+        ));
     }
 
     #[test]
