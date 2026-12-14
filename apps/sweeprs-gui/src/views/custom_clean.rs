@@ -1,7 +1,9 @@
 //! CCleaner v7-authentic `Custom Clean` view:
 //! - 3 sub-tabs (`Junk`, `Browser`, `Advisories`)
 //! - Left accordion category tree with tri-state checkboxes + `Select all` / `Reset`
-//! - Right `Your scan results` table with sortable/expandable rows
+//! - Right `Your scan results` table with sortable/expandable rows (totals are
+//!   recomputed from the existing plan when rule selection changes; there are
+//!   no live sizes before the first scan)
 //! - Right-side `Configure` sheet (Cookies, Include, Ignore, Age, Advanced)
 //! - Sticky footer (`X selected`, `Check now`/`Check again`, `Clean up safely (stored first)`, `Erase permanently…`)
 
@@ -284,6 +286,13 @@ fn render_right_results_panel(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
                     report.failed_count
                 ))
                 .success();
+                let outcomes = report.outcomes.clone();
+                super::render_execution_outcomes(
+                    ui,
+                    &outcomes,
+                    &mut app.show_custom_outcomes,
+                    false,
+                );
             }
 
             let cols = [
@@ -357,6 +366,9 @@ fn render_footer_bar(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
         .custom_plan
         .as_ref()
         .is_some_and(|p| p.candidates.iter().any(|c| !c.advisory_only));
+    // Apply executes the full stored plan, never the filtered display, so
+    // execution stays disabled while the selection hides part of the plan.
+    let has_hidden = app.custom_plan_has_hidden_reclaimable();
     let allow_perm = app
         .bootstrap
         .as_ref()
@@ -373,6 +385,10 @@ fn render_footer_bar(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
                 ))
                 .muted();
             }
+            if has_hidden {
+                ui.text("Selection changed - check again before cleaning.")
+                    .muted();
+            }
             ui.spacer();
             if ui
                 .button(if app.custom_plan.is_some() {
@@ -382,6 +398,7 @@ fn render_footer_bar(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
                 })
                 .icon(IconName::Search)
                 .outline()
+                .disabled(app.selected_rule_ids.is_empty())
                 .clicked()
             {
                 app.start_custom_clean_scan();
@@ -390,7 +407,7 @@ fn render_footer_bar(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
                 .button("Clean up safely (stored first)")
                 .icon(IconName::Shield)
                 .primary()
-                .disabled(!has_reclaimable)
+                .disabled(!has_reclaimable || has_hidden)
                 .clicked()
             {
                 app.execute_custom_plan(ExecutionMode::Quarantine);
@@ -398,7 +415,7 @@ fn render_footer_bar(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
             if ui
                 .button("Erase permanently…")
                 .danger()
-                .disabled(!has_reclaimable || !allow_perm)
+                .disabled(!has_reclaimable || !allow_perm || has_hidden)
                 .clicked()
             {
                 ui.open_dialog("perm_delete");

@@ -7,8 +7,8 @@ pub mod management;
 pub mod tools;
 
 use cpui::{Color, IconName, Style, Tone, Ui};
-use sweeprs_core::{ExecutionMode, RiskTier};
-use sweeprs_gui_core::{GuiTab, MenuLayout};
+use sweeprs_core::{ExecutionMode, ExecutionOutcome, RiskTier};
+use sweeprs_gui_core::{GuiTab, MenuLayout, format_bytes};
 
 use crate::state::{BannerTone, SweeprsApp};
 
@@ -394,6 +394,77 @@ fn render_topbar(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
     });
 }
 
+/// Maximum per-item outcomes rendered expanded; larger runs show this subset
+/// plus a trailing "...and N more" row instead of thousands of lines.
+const OUTCOME_DETAIL_LIMIT: usize = 50;
+
+/// Collapsed-by-default per-item detail for the last `ExecutionReport`
+/// (same expandable pattern as the skipped-rules lists). Renders only fields
+/// that already exist on `ExecutionOutcome`; parity with the TUI Outcomes
+/// panel, without a new tab/panel. `ghost` matches the host view's toggle
+/// button style (Health Check uses ghost, Custom Clean uses outline).
+pub(crate) fn render_execution_outcomes(
+    ui: &mut Ui<'_>,
+    outcomes: &[ExecutionOutcome],
+    expanded: &mut bool,
+    ghost: bool,
+) {
+    if outcomes.is_empty() {
+        return;
+    }
+    let lbl = if *expanded {
+        "Hide last run details".to_string()
+    } else {
+        format!("{} last-run outcome(s) - details", outcomes.len())
+    };
+    ui.row().w_fill().items_center().children(|ui| {
+        ui.spacer();
+        let mut button = ui.button(lbl).small();
+        button = if ghost {
+            button.ghost()
+        } else {
+            button.outline()
+        };
+        if button.clicked() {
+            *expanded = !*expanded;
+        }
+    });
+    if *expanded {
+        ui.scroll().h(120.0).w_fill().children(|ui| {
+            ui.column().w_fill().gap(2).children(|ui| {
+                for outcome in outcomes.iter().take(OUTCOME_DETAIL_LIMIT) {
+                    let qid = outcome
+                        .quarantine_entry_id
+                        .as_deref()
+                        .map(|id| format!(" [{id}]"))
+                        .unwrap_or_default();
+                    ui.text(format!(
+                        "- {} ({}) | {} | {}{} | {}",
+                        outcome.candidate_id,
+                        outcome.rule_id,
+                        outcome.status,
+                        format_bytes(outcome.bytes_reclaimed),
+                        qid,
+                        outcome.detail
+                    ))
+                    .mono()
+                    .text_sm()
+                    .muted();
+                }
+                if outcomes.len() > OUTCOME_DETAIL_LIMIT {
+                    ui.text(format!(
+                        "...and {} more",
+                        outcomes.len() - OUTCOME_DETAIL_LIMIT
+                    ))
+                    .mono()
+                    .text_sm()
+                    .muted();
+                }
+            });
+        });
+    }
+}
+
 fn render_progress_view(app: &mut SweeprsApp, ui: &mut Ui<'_>, busy_label: &str) {
     ui.container(Style::column().fill().p(32).gap(16).items_center())
         .children(|ui| {
@@ -408,13 +479,15 @@ fn render_progress_view(app: &mut SweeprsApp, ui: &mut Ui<'_>, busy_label: &str)
             ui.container(Style::column().w(420.0)).children(|ui| {
                 ui.progress(app.progress_fraction).w_fill();
             });
-            if ui.button("Stop checking").outline().clicked() {
+            if app.scan_cancel_requested {
+                // Cancel-ack: the overlay stays until the worker's terminal
+                // event confirms it finished (worker_events.rs is the sole
+                // closer). No banner yet: only that event knows whether any
+                // changes actually happened.
+                ui.text("Stopping... waiting for the worker to confirm it has stopped.")
+                    .muted();
+            } else if ui.button("Stop checking").outline().clicked() {
                 app.scan_cancel_requested = true;
-                app.busy_label = None;
-                app.banner = Some((
-                    crate::state::BannerTone::Warning,
-                    "Checking stopped; nothing was changed.".to_string(),
-                ));
             }
             ui.spacer();
         });

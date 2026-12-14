@@ -71,7 +71,9 @@ pub enum BannerTone {
     Error,
 }
 
-/// Aggregate result bucket for live recalculation in Custom Clean.
+/// Aggregate result bucket for Custom Clean. Totals are recomputed from the
+/// existing plan whenever rule selection changes; there are no live sizes
+/// before the first scan.
 #[derive(Clone, Debug)]
 pub struct CustomCleanGroupSummary {
     pub group_name: String,
@@ -115,6 +117,9 @@ pub struct SweeprsApp {
     // Scan / progress indicator
     pub busy_label: Option<String>,
     pub progress_fraction: f64,
+    /// GUI-layer stop request only. The worker runs to its terminal event
+    /// (PlanReady/ApplyCompleted/...), which is the sole overlay closer and
+    /// resets this flag; there is no cancel token in `sweeprs-core`.
     pub scan_cancel_requested: bool,
     pub latest_event_text: String,
     pub banner: Option<(BannerTone, String)>,
@@ -124,6 +129,8 @@ pub struct SweeprsApp {
     pub expanded_groups: HashSet<String>,
     pub show_health_skipped: bool,
     pub show_custom_skipped: bool,
+    pub show_health_outcomes: bool,
+    pub show_custom_outcomes: bool,
     pub configure_cookie_input: String,
     pub configure_include_input: String,
     pub configure_exclude_input: String,
@@ -217,6 +224,8 @@ impl SweeprsApp {
             expanded_groups: HashSet::new(),
             show_health_skipped: false,
             show_custom_skipped: false,
+            show_health_outcomes: false,
+            show_custom_outcomes: false,
             configure_cookie_input: String::new(),
             configure_include_input: String::new(),
             configure_exclude_input: String::new(),
@@ -282,8 +291,6 @@ impl SweeprsApp {
             ));
         }
     }
-
-
 }
 
 /// Returns the shared `(light, dark)` theme pair for `sweeprs`.

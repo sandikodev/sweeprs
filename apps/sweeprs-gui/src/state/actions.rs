@@ -3,7 +3,6 @@
 use super::*;
 
 impl SweeprsApp {
-
     /// Triggers a Health Check safe scan in the background worker.
     pub fn start_health_check_scan(&mut self) {
         let Some(worker) = &self.worker else { return };
@@ -23,6 +22,15 @@ impl SweeprsApp {
     /// Triggers a Custom Clean dry-run scan over checked rules.
     pub fn start_custom_clean_scan(&mut self) {
         let Some(worker) = &self.worker else { return };
+        // Fail closed: the engine treats an empty rule list as "all rules"
+        // (engine.rs scan filter), so an empty selection must never scan.
+        if self.selected_rule_ids.is_empty() {
+            self.banner = Some((
+                BannerTone::Warning,
+                "Select at least one category to check.".to_string(),
+            ));
+            return;
+        }
         let rule_ids: Vec<String> = self.selected_rule_ids.iter().cloned().collect();
         self.busy_label = Some("Analyzing checked Custom Clean rules (Dry-Run)...".to_string());
         self.progress_fraction = 0.08;
@@ -46,8 +54,32 @@ impl SweeprsApp {
 
     /// Executes Quarantine or PermanentDelete for the active Custom Clean plan.
     pub fn execute_custom_plan(&mut self, mode: ExecutionMode) {
+        // Fail closed at the mutation edge: apply always executes the full
+        // stored plan, so a selection that hides part of that plan (rules
+        // unchecked after scanning) must never reach the worker.
+        if self.custom_plan_has_hidden_reclaimable() {
+            self.banner = Some((
+                BannerTone::Warning,
+                "Selection changed since the last check; check again before cleaning.".to_string(),
+            ));
+            return;
+        }
         let plan = self.custom_plan.clone();
         self.execute_plan(plan, mode);
+    }
+
+    /// True when the stored Custom Clean plan holds reclaimable candidates
+    /// the current rule selection no longer displays (rules unchecked after
+    /// the scan). Single predicate shared by the footer disable state and
+    /// the `execute_custom_plan` guard so display and execution cannot drift.
+    #[must_use]
+    pub fn custom_plan_has_hidden_reclaimable(&self) -> bool {
+        let Some(plan) = &self.custom_plan else {
+            return false;
+        };
+        plan.candidates.iter().any(|candidate| {
+            !candidate.advisory_only && !self.selected_rule_ids.contains(&candidate.rule_id)
+        })
     }
 
     fn execute_plan(&mut self, plan: Option<ExecutionPlan>, mode: ExecutionMode) {
@@ -61,6 +93,7 @@ impl SweeprsApp {
         };
         self.busy_label = Some(label.to_string());
         self.progress_fraction = 0.15;
+        self.scan_cancel_requested = false;
         worker.send(WorkerCommand::Apply {
             plan: Box::new(plan),
             mode,
@@ -80,6 +113,7 @@ impl SweeprsApp {
             root.display()
         ));
         self.progress_fraction = 0.25;
+        self.scan_cancel_requested = false;
         worker.send(WorkerCommand::Analyze(AnalyzeRequest {
             root,
             max_depth: self.analyze_depth as usize,
@@ -102,6 +136,7 @@ impl SweeprsApp {
         };
         self.busy_label = Some(format!("Scanning duplicates under {}...", root.display()));
         self.progress_fraction = 0.2;
+        self.scan_cancel_requested = false;
         self.dup_selected_paths.clear();
         worker.send(WorkerCommand::DuplicateScan(DuplicateScanRequest {
             roots: vec![root],
@@ -124,6 +159,7 @@ impl SweeprsApp {
         let paths: Vec<PathBuf> = self.dup_selected_paths.iter().cloned().collect();
         self.busy_label = Some(format!("Quarantining {} duplicate file(s)...", paths.len()));
         self.progress_fraction = 0.3;
+        self.scan_cancel_requested = false;
         worker.send(WorkerCommand::QuarantineFiles(paths));
     }
 
@@ -131,12 +167,14 @@ impl SweeprsApp {
         let Some(worker) = &self.worker else { return };
         self.busy_label = Some(format!("Switching target to '{spec}'..."));
         self.progress_fraction = 0.3;
+        self.scan_cancel_requested = false;
         worker.send(WorkerCommand::SwitchTarget(spec.to_string()));
     }
 
     pub fn request_restore_quarantine(&mut self, entry_id: &str) {
         let Some(worker) = &self.worker else { return };
         self.busy_label = Some(format!("Restoring '{entry_id}'..."));
+        self.scan_cancel_requested = false;
         worker.send(WorkerCommand::QuarantineRestore {
             entry_id: entry_id.to_string(),
             overwrite: self.quarantine_overwrite,
@@ -146,6 +184,7 @@ impl SweeprsApp {
     pub fn request_purge_quarantine(&mut self, entry_id: &str) {
         let Some(worker) = &self.worker else { return };
         self.busy_label = Some(format!("Purging '{entry_id}'..."));
+        self.scan_cancel_requested = false;
         worker.send(WorkerCommand::QuarantinePurge(entry_id.to_string()));
     }
 
@@ -153,6 +192,7 @@ impl SweeprsApp {
         let Some(worker) = &self.worker else { return };
         let days = u64::from(self.quarantine_prune_days);
         self.busy_label = Some(format!("Pruning entries older than {days} day(s)..."));
+        self.scan_cancel_requested = false;
         worker.send(WorkerCommand::QuarantinePrune(days));
     }
 
@@ -160,6 +200,7 @@ impl SweeprsApp {
         let Some(worker) = &self.worker else { return };
         self.busy_label = Some("Inspecting startup items & installed packages...".to_string());
         self.progress_fraction = 0.25;
+        self.scan_cancel_requested = false;
         worker.send(WorkerCommand::InspectSystem);
     }
 
@@ -178,7 +219,8 @@ impl SweeprsApp {
         }
     }
 
-    /// Computes Custom Clean results matching currently checked rules.
+    /// Computes Custom Clean results matching currently checked rules by
+    /// filtering the existing plan; no sizes exist before the first scan.
     #[must_use]
     pub fn custom_clean_summaries(&self) -> (Vec<CustomCleanGroupSummary>, u64, u64) {
         let Some(plan) = &self.custom_plan else {

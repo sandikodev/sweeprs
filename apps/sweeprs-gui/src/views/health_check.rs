@@ -141,6 +141,8 @@ pub fn render(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
                 report.failed_count
             ))
             .success();
+            let outcomes = report.outcomes.clone();
+            super::render_execution_outcomes(ui, &outcomes, &mut app.show_health_outcomes, true);
         }
 
         // Scrollable detail preview table

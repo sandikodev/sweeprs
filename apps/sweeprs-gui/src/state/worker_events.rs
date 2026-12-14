@@ -3,7 +3,6 @@
 use super::*;
 
 impl SweeprsApp {
-
     pub(crate) fn process_worker_events(&mut self) {
         let Some(worker) = &self.worker else { return };
         for event in worker.drain() {
@@ -16,6 +15,10 @@ impl SweeprsApp {
                         self.dup_root_input = boot.profile.home_dir.display().to_string();
                     }
                     self.custom_target_input = boot.target_spec.clone();
+                    // Sync the host-bridge switch from the worker's effective
+                    // policy (launch, toggle rebuild, and target switch all
+                    // arrive here as Bootstrapped).
+                    self.allow_host_bridge = boot.effective_policy.allow_host_bridge;
                     self.quarantine_entries = boot.quarantine_entries.clone();
                     let tray_model = boot.tray_model.clone();
                     self.bootstrap = Some(boot);
@@ -25,9 +28,16 @@ impl SweeprsApp {
                     self.ensure_tray(&tray_model);
                     self.busy_label = None;
                     self.progress_fraction = 1.0;
+                    self.scan_cancel_requested = false;
                     self.latest_event_text = "Ready.".to_string();
                 }
                 WorkerEvent::EngineEvent(evt) => {
+                    // Post-stop-request progress events are noise: the worker
+                    // has no cancel token, so only its terminal event (below)
+                    // may close the overlay and reset the stop flag.
+                    if self.scan_cancel_requested {
+                        continue;
+                    }
                     self.progress_fraction = (self.progress_fraction + 0.04).min(0.94);
                     self.latest_event_text = match &evt {
                         EngineEvent::RuleEvaluated {
@@ -58,7 +68,9 @@ impl SweeprsApp {
                 } => {
                     self.busy_label = None;
                     self.progress_fraction = 1.0;
-                    if !self.scan_cancel_requested {
+                    let stop_requested = self.scan_cancel_requested;
+                    self.scan_cancel_requested = false;
+                    if !stop_requested {
                         let c_len = plan.candidates.len();
                         let bytes = plan.total_estimated_bytes;
                         match origin {
@@ -75,7 +87,12 @@ impl SweeprsApp {
                             ),
                         ));
                     } else {
-                        self.banner = Some((BannerTone::Warning, "Scan cancelled by user.".into()));
+                        // Dry-run scans never mutate, and the plan is discarded
+                        // above, so stopping here is before any changes.
+                        self.banner = Some((
+                            BannerTone::Warning,
+                            "Checking stopped before any changes were made; the scan results were discarded.".into(),
+                        ));
                     }
                     self.ensure_tray(&tray_model);
                 }
@@ -86,26 +103,45 @@ impl SweeprsApp {
                 } => {
                     self.busy_label = None;
                     self.progress_fraction = 1.0;
+                    let stop_requested = self.scan_cancel_requested;
+                    self.scan_cancel_requested = false;
                     self.quarantine_entries = quarantine_entries;
-                    self.banner = Some((
-                        if report.failed_count > 0 {
-                            BannerTone::Warning
-                        } else {
-                            BannerTone::Success
-                        },
-                        format!(
-                            "Execution complete: reclaimed {} (blocked: {}, failed: {}).",
-                            format_bytes(report.total_reclaimed_bytes),
-                            report.blocked_count,
-                            report.failed_count
-                        ),
-                    ));
+                    // Mutating apply cannot be rewound by a stop request: the
+                    // banner always reports what the ExecutionReport actually
+                    // did, never a generic "nothing changed".
+                    let (tone, message) = if stop_requested {
+                        (
+                            BannerTone::Warning,
+                            format!(
+                                "Stop requested during execution; actual result: reclaimed {} (blocked: {}, failed: {}).",
+                                format_bytes(report.total_reclaimed_bytes),
+                                report.blocked_count,
+                                report.failed_count
+                            ),
+                        )
+                    } else {
+                        (
+                            if report.failed_count > 0 {
+                                BannerTone::Warning
+                            } else {
+                                BannerTone::Success
+                            },
+                            format!(
+                                "Execution complete: reclaimed {} (blocked: {}, failed: {}).",
+                                format_bytes(report.total_reclaimed_bytes),
+                                report.blocked_count,
+                                report.failed_count
+                            ),
+                        )
+                    };
+                    self.banner = Some((tone, message));
                     self.last_report = Some(report);
                     self.ensure_tray(&tray_model);
                 }
                 WorkerEvent::AnalyzeReady(report) => {
                     self.busy_label = None;
                     self.progress_fraction = 1.0;
+                    self.scan_cancel_requested = false;
                     self.banner = Some((
                         BannerTone::Info,
                         format!(
@@ -119,6 +155,7 @@ impl SweeprsApp {
                 WorkerEvent::DuplicateReady(report) => {
                     self.busy_label = None;
                     self.progress_fraction = 1.0;
+                    self.scan_cancel_requested = false;
                     self.banner = Some((
                         BannerTone::Info,
                         format!(
@@ -136,6 +173,7 @@ impl SweeprsApp {
                 } => {
                     self.busy_label = None;
                     self.progress_fraction = 1.0;
+                    self.scan_cancel_requested = false;
                     self.quarantine_entries = quarantine_entries;
                     self.dup_selected_paths.clear();
                     self.banner = Some((
@@ -152,6 +190,7 @@ impl SweeprsApp {
                 } => {
                     self.busy_label = None;
                     self.progress_fraction = 1.0;
+                    self.scan_cancel_requested = false;
                     self.quarantine_entries = entries;
                     self.banner = Some((BannerTone::Success, message));
                     self.ensure_tray(&tray_model);
@@ -159,10 +198,18 @@ impl SweeprsApp {
                 WorkerEvent::SystemInspected(snapshot) => {
                     self.busy_label = None;
                     self.progress_fraction = 1.0;
+                    self.scan_cancel_requested = false;
                     self.system_snapshot = Some(snapshot);
                 }
                 WorkerEvent::RunningBrowsers(browsers) => {
-                    self.running_browsers = browsers;
+                    // Consumption of `prefs.skip_browser_prompt`: when the
+                    // user opted out, the running-browsers reminder is not
+                    // surfaced at all (the dialog renders iff this is non-empty).
+                    self.running_browsers = if self.prefs.skip_browser_prompt {
+                        Vec::new()
+                    } else {
+                        browsers
+                    };
                 }
                 WorkerEvent::TrayModelUpdated(model) => {
                     self.ensure_tray(&model);
@@ -170,6 +217,7 @@ impl SweeprsApp {
                 WorkerEvent::Error(msg) => {
                     self.busy_label = None;
                     self.progress_fraction = 1.0;
+                    self.scan_cancel_requested = false;
                     self.banner = Some((BannerTone::Error, msg));
                 }
             }
