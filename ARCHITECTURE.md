@@ -55,7 +55,7 @@ flowchart LR
 - **CLI-only argument parsing:** `clap` is confined strictly to `crates/sweeprs-cli`.
 - **Single source of domain truth:** All cross-crate DTOs (`schema_version = CURRENT_SCHEMA_VERSION = 1` on `SweeprsConfig`, `ExecutionPlan`, `ExecutionReport`, `QuarantineEntry`), error types (`CoreError`, `Result<T>`), policies, `format_bytes`, and trait ports live in `sweeprs-core`. OS config discovery (`config.toml` + legacy `policy.toml` fallback) and shared runtime/engine wiring live in `sweeprs-platform`.
 - **Vendor-free core invariant:** Enforced in CI by `vendor-free-core-check` in [.github/workflows/ci.yml](.github/workflows/ci.yml).
-- **Architecture Decision Records:** Design rationale is captured in [0001-vendor-free-core-and-sync-first-sdk.md](docs/adr/0001-vendor-free-core-and-sync-first-sdk.md), [0002-two-phase-digest-and-quarantine-by-default.md](docs/adr/0002-two-phase-digest-and-quarantine-by-default.md), and [0003-symmetric-filtering-and-kernel-nofollow.md](docs/adr/0003-symmetric-filtering-and-kernel-nofollow.md).
+- **Architecture Decision Records:** Design rationale is captured in [0001-vendor-free-core-and-sync-first-sdk.md](docs/adr/0001-vendor-free-core-and-sync-first-sdk.md), [0002-two-phase-digest-and-quarantine-by-default.md](docs/adr/0002-two-phase-digest-and-quarantine-by-default.md), , [0003-symmetric-filtering-and-kernel-nofollow.md](docs/adr/0003-symmetric-filtering-and-kernel-nofollow.md), [0004-tui-line-buffered-console.md](docs/adr/0004-tui-line-buffered-console.md), and [0005-shizuku-advisory-only.md](docs/adr/0005-shizuku-advisory-only.md).
 
 ---
 
