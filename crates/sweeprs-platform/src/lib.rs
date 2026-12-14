@@ -1801,6 +1801,70 @@ mod tests {
         let _ = fs::remove_dir_all(&base);
     }
 
+    #[cfg(windows)]
+    #[test]
+    fn windows_junction_root_is_refused_and_junction_children_are_skipped() {
+        let base = unique_temp_dir("junction");
+        let real = base.join("real");
+        fs::create_dir_all(&real).unwrap();
+        fs::write(real.join("payload.bin"), vec![7u8; 4096]).unwrap();
+        let link = base.join("link");
+        // Directory symlink creation can require Developer Mode / privilege;
+        // skip rather than fail on hosts without it (live junction behavior
+        // was additionally verified manually on a Windows host).
+        if std::os::windows::fs::symlink_dir(&real, &link).is_err() {
+            let _ = fs::remove_dir_all(&base);
+            return;
+        }
+
+        let mut env = HashMap::new();
+        env.insert(
+            "USERPROFILE".to_string(),
+            base.to_string_lossy().into_owned(),
+        );
+        env.insert(
+            "LOCALAPPDATA".to_string(),
+            base.join("AppData/Local").to_string_lossy().into_owned(),
+        );
+        let profile = windows_native::build_profile_from_env(&env, false, "x86_64");
+        let policy = SafetyPolicy::default_for(&profile);
+        let adapter = HostPlatformAdapter::with_detector(PlatformDetector::with_env(env));
+
+        let report = inspect_path_safety(&link, &profile, false).unwrap();
+        assert!(report.is_symlink_or_reparse);
+
+        let root_err = adapter.analyze_disk_usage(
+            &AnalyzeRequest {
+                root: link.clone(),
+                max_depth: 3,
+                top_n: 10,
+                min_bytes: 0,
+                include_hidden: false,
+            },
+            &profile,
+            &policy,
+        );
+        assert!(root_err.is_err());
+
+        let parent = adapter
+            .analyze_disk_usage(
+                &AnalyzeRequest {
+                    root: base.clone(),
+                    max_depth: 3,
+                    top_n: 10,
+                    min_bytes: 0,
+                    include_hidden: false,
+                },
+                &profile,
+                &policy,
+            )
+            .unwrap();
+        assert_eq!(parent.total_bytes, 4096);
+        assert!(parent.skipped_entries >= 1);
+
+        let _ = fs::remove_dir_all(&base);
+    }
+
     #[cfg(unix)]
     #[test]
     fn exclude_globs_and_min_age_are_enforced_identically_in_measure_quarantine_and_delete() {
