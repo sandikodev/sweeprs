@@ -30,6 +30,11 @@ foreach ($item in $Components) {
 
 $BaseUrl = "https://github.com/$Repo/releases"
 $DlPrefix = if ($Version -eq "latest") { "$BaseUrl/latest/download" } else { "$BaseUrl/download/$Version" }
+# Optional mirror/local override (also used by installer E2E tests):
+# replaces the whole download prefix, SHA256SUMS.txt is fetched from there too.
+if ($env:SWEEPRS_DOWNLOAD_BASE) {
+    $DlPrefix = $env:SWEEPRS_DOWNLOAD_BASE.TrimEnd('/')
+}
 $BinDir = Join-Path $Prefix "bin"
 $SkillsDir = Join-Path $env:USERPROFILE ".agents\skills"
 

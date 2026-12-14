@@ -20,6 +20,11 @@ Options:
   --prefix <dir>        Install prefix (default: ~/.local)
   --dry-run             Print resolved URLs and target paths without downloading
   -h, --help            Show this help message
+
+Environment:
+  SWEEPRS_DOWNLOAD_BASE Full download prefix override (mirror/local server),
+                        e.g. http://127.0.0.1:8000/latest/download.
+                        Defaults to the GitHub Releases download prefix.
 EOF
 }
 
@@ -77,6 +82,11 @@ if [[ "${VERSION}" == "latest" ]]; then
 else
     DL_PREFIX="${BASE_URL}/download/${VERSION}"
     TAG_LABEL="${VERSION}"
+fi
+# Optional mirror/local override (also used by installer E2E tests):
+# replaces the whole download prefix, SHA256SUMS.txt is fetched from there too.
+if [[ -n "${SWEEPRS_DOWNLOAD_BASE:-}" ]]; then
+    DL_PREFIX="${SWEEPRS_DOWNLOAD_BASE%/}"
 fi
 
 IFS=',' read -r -a COMP_LIST <<< "${COMPONENTS}"
