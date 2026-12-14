@@ -1,12 +1,13 @@
 use super::*;
+use sweeprs_platform::VirtualTarget;
 
 use std::collections::{BTreeMap, HashMap};
 use std::fs;
 use std::io::Cursor;
 use std::sync::atomic::{AtomicU64, Ordering};
 use sweeprs_core::{
-    ExecutionMode, ExecutionPlan, ExecutionReport, NoopSink, OutcomeStatus, RiskTier, TargetKind,
-    VecSink,
+    BoundaryPosture, ExecutionMode, ExecutionPlan, ExecutionReport, NoopSink, OutcomeStatus,
+    RiskTier, TargetKind, VecSink,
 };
 
 static MCP_TEST_COUNTER: AtomicU64 = AtomicU64::new(1);
