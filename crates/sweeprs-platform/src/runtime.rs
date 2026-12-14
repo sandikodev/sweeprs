@@ -59,8 +59,47 @@ pub struct HostRuntime<R: RuleProvider> {
     pub quarantine_dir: PathBuf,
 }
 
+/// Options for building a host runtime (see [`build_host_runtime_for_target_with_options`]).
+///
+/// This is the single composition input every frontend (CLI, TUI, MCP, GUI)
+/// supplies; frontends must not re-implement their own engine builders.
+#[derive(Clone, Debug, Default)]
+pub struct HostOptions {
+    /// Virtual target spec (`"host"`, `"wsl:<distro>"`, `"path:<dir>"`, ...).
+    /// `None` is equivalent to `"host"`.
+    pub target_spec: Option<String>,
+    /// Explicit quarantine directory; overrides config/policy and the OS default.
+    pub quarantine_dir: Option<PathBuf>,
+    /// Explicit universal `config.toml` or legacy `policy.toml`/`policy.json` file.
+    pub config_or_policy: Option<PathBuf>,
+    /// Allow traversing the WSL host bridge (`/mnt/<drive>`) for guest targets.
+    pub allow_host_bridge: bool,
+    /// Deterministic environment overrides for tests; `None` reads the process env.
+    pub env_overrides: Option<HashMap<String, String>>,
+}
+
+impl HostOptions {
+    /// Options targeting `target_spec` with otherwise-default settings.
+    #[must_use]
+    pub fn for_target(target_spec: impl Into<String>) -> Self {
+        Self {
+            target_spec: Some(target_spec.into()),
+            ..Self::default()
+        }
+    }
+
+    /// Resolved target spec (`"host"` when unset).
+    #[must_use]
+    pub fn target_spec(&self) -> &str {
+        self.target_spec.as_deref().unwrap_or("host")
+    }
+}
+
 /// Builds a [`DefaultCleanerEngine`] wired to [`HostPlatformAdapter::for_target_spec`],
 /// universal [`SweeprsConfig`] / legacy `policy.toml` discovery, and [`QuarantineManager`].
+///
+/// Prefer [`build_host_runtime_for_target_with_options`] with [`HostOptions`];
+/// this positional form is kept as a thin delegating wrapper for existing callers.
 pub fn build_host_runtime_for_target<R: RuleProvider>(
     rules: R,
     quarantine_dir: Option<&Path>,
@@ -69,8 +108,29 @@ pub fn build_host_runtime_for_target<R: RuleProvider>(
     target_spec: &str,
     env_overrides: Option<&HashMap<String, String>>,
 ) -> Result<HostRuntime<R>> {
+    let options = HostOptions {
+        target_spec: Some(target_spec.to_string()),
+        quarantine_dir: quarantine_dir.map(Path::to_path_buf),
+        config_or_policy: explicit_config_or_policy.map(Path::to_path_buf),
+        allow_host_bridge,
+        env_overrides: env_overrides.cloned(),
+    };
+    build_host_runtime_for_target_with_options(rules, &options)
+}
+
+/// Builds a host runtime from [`HostOptions`] (the single frontend entry point).
+///
+/// # Errors
+/// Returns [`sweeprs_core::CoreError`] when target detection, config loading,
+/// or quarantine-manager creation fails.
+pub fn build_host_runtime_for_target_with_options<R: RuleProvider>(
+    rules: R,
+    options: &HostOptions,
+) -> Result<HostRuntime<R>> {
+    let target_spec = options.target_spec();
+    let env_overrides = options.env_overrides.as_ref();
     let env: HashMap<String, String> = match env_overrides {
-        Some(map) => map.clone(),
+        Some(map) => (*map).clone(),
         None => std::env::vars().collect(),
     };
 
@@ -89,14 +149,15 @@ pub fn build_host_runtime_for_target<R: RuleProvider>(
     };
 
     let (config_path, config) =
-        load_effective_config_with_env(&host_profile, &env, explicit_config_or_policy)?;
+        load_effective_config_with_env(&host_profile, &env, options.config_or_policy.as_deref())?;
 
     let mut policy_override = config.policy.clone();
     if policy_override.allow_host_bridge.is_none() && config.mcp.allow_host_bridge {
         policy_override.allow_host_bridge = Some(true);
     }
 
-    let effective_bridge = allow_host_bridge || policy_override.allow_host_bridge.unwrap_or(false);
+    let effective_bridge =
+        options.allow_host_bridge || policy_override.allow_host_bridge.unwrap_or(false);
     let platform = base_adapter.with_wsl_host_bridge(effective_bridge);
     let target_profile = sweeprs_core::PlatformAdapter::detect_profile(&platform)?;
 
@@ -109,8 +170,9 @@ pub fn build_host_runtime_for_target<R: RuleProvider>(
         BoundaryPosture::Container | BoundaryPosture::IsolatedGuest => &host_profile,
         _ => &target_profile,
     };
-    let qdir = quarantine_dir
-        .map(Path::to_path_buf)
+    let qdir = options
+        .quarantine_dir
+        .clone()
         .or_else(|| policy_override.quarantine_dir.clone())
         .unwrap_or_else(|| default_quarantine_dir_with_env(quarantine_profile, &env));
 
@@ -140,13 +202,72 @@ pub fn build_host_engine_for_target<R: RuleProvider>(
     allow_host_bridge: bool,
     target_spec: &str,
 ) -> Result<DefaultCleanerEngine<HostPlatformAdapter, R>> {
-    Ok(build_host_runtime_for_target(
-        rules,
-        quarantine_dir,
-        explicit_config_or_policy,
+    let options = HostOptions {
+        target_spec: Some(target_spec.to_string()),
+        quarantine_dir: quarantine_dir.map(Path::to_path_buf),
+        config_or_policy: explicit_config_or_policy.map(Path::to_path_buf),
         allow_host_bridge,
-        target_spec,
-        None,
-    )?
-    .engine)
+        env_overrides: None,
+    };
+    Ok(build_host_runtime_for_target_with_options(rules, &options)?.engine)
+}
+
+/// Builds only the configured [`DefaultCleanerEngine`] from [`HostOptions`].
+pub fn build_host_engine_with_options<R: RuleProvider>(
+    rules: R,
+    options: &HostOptions,
+) -> Result<DefaultCleanerEngine<HostPlatformAdapter, R>> {
+    Ok(build_host_runtime_for_target_with_options(rules, options)?.engine)
+}
+
+/// Maps an engine-build [`sweeprs_core::CoreError`] to the equivalent
+/// [`crate::PlatformError`] when one exists; `None` means callers should keep
+/// the original core error. This is the single home for the
+/// unsafe-path/platform-message mapping frontends previously copied.
+#[must_use]
+pub fn platform_error_for_engine_error(
+    err: &sweeprs_core::CoreError,
+) -> Option<crate::PlatformError> {
+    match err {
+        sweeprs_core::CoreError::UnsafePath { reason, .. } => {
+            Some(crate::PlatformError::InvalidPath(reason.clone()))
+        }
+        sweeprs_core::CoreError::Platform(msg) => {
+            Some(crate::PlatformError::Unsupported(msg.clone()))
+        }
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn host_options_default_to_host_target() {
+        assert_eq!(HostOptions::default().target_spec(), "host");
+        assert_eq!(
+            HostOptions::for_target("wsl:Ubuntu").target_spec(),
+            "wsl:Ubuntu"
+        );
+    }
+
+    #[test]
+    fn platform_error_mapping_covers_unsafe_and_platform_errors() {
+        let unsafe_err = sweeprs_core::CoreError::UnsafePath {
+            path: "/etc/passwd".to_string(),
+            reason: "protected".to_string(),
+        };
+        assert!(matches!(
+            platform_error_for_engine_error(&unsafe_err),
+            Some(crate::PlatformError::InvalidPath(ref reason)) if reason == "protected"
+        ));
+        let platform_err = sweeprs_core::CoreError::Platform("nope".to_string());
+        assert!(matches!(
+            platform_error_for_engine_error(&platform_err),
+            Some(crate::PlatformError::Unsupported(_))
+        ));
+        let other = sweeprs_core::CoreError::InvalidArgument("x".to_string());
+        assert!(platform_error_for_engine_error(&other).is_none());
+    }
 }
