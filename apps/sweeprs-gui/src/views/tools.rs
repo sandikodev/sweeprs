@@ -4,14 +4,15 @@
 use std::path::PathBuf;
 
 use cpui::{Align, FileDialog, IconName, Style, TableColumn, Tone, Ui};
+use sweeprs_gui_core::design_tokens::{SPACE_2, SPACE_6, SPACE_10, SPACE_LG, SPACE_MD, SPACE_SM};
 use sweeprs_gui_core::{format_bytes, toggle_xdg_autostart_entry};
 
 use crate::state::{BannerTone, StartupSubTab, SweeprsApp};
 
 pub fn render_disk_analyzer(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
-    ui.column().fill().gap(12).children(|ui| {
+    ui.column().fill().gap(SPACE_MD).children(|ui| {
         ui.card().w_fill().children(|ui| {
-            ui.row().w_fill().items_center().gap(10).children(|ui| {
+            ui.row().w_fill().items_center().gap(SPACE_10).children(|ui| {
                 ui.text("Folder:").font_bold();
                 ui.text_input(&mut app.analyze_root)
                     .placeholder("/home/user or C:\\Users\\...")
@@ -41,7 +42,7 @@ pub fn render_disk_analyzer(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
                     app.start_disk_analyze();
                 }
             });
-            ui.row().w_fill().items_center().gap(8).children(|ui| {
+            ui.row().w_fill().items_center().gap(SPACE_SM).children(|ui| {
                 ui.text("Filter substring/ext:").text_sm().muted();
                 ui.text_input(&mut app.analyze_ext_filter)
                     .placeholder("e.g. .iso, .zip, target, node_modules")
@@ -56,7 +57,7 @@ pub fn render_disk_analyzer(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
 
         let Some(report) = &app.analyze_report else {
             ui.card().fill().children(|ui| {
-                ui.container(Style::column().fill().items_center().gap(10))
+                ui.container(Style::column().fill().items_center().gap(SPACE_10))
                     .children(|ui| {
                         ui.spacer();
                         ui.icon(IconName::HardDrive);
@@ -114,7 +115,7 @@ pub fn render_disk_analyzer(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
                 row.text(if node.is_dir { "Dir" } else { "File" });
                 row.text(format_bytes(node.bytes)).mono();
                 row.cell(|ui| {
-                    ui.row().w_fill().items_center().gap(6).children(|ui| {
+                    ui.row().w_fill().items_center().gap(SPACE_6).children(|ui| {
                         ui.progress(ratio).w(110.0);
                         ui.text(format!("{:.1}%", ratio * 100.0)).text_sm().mono();
                     });
@@ -125,9 +126,9 @@ pub fn render_disk_analyzer(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
 }
 
 pub fn render_duplicate_finder(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
-    ui.column().fill().gap(12).children(|ui| {
+    ui.column().fill().gap(SPACE_MD).children(|ui| {
         ui.card().w_fill().children(|ui| {
-            ui.row().w_fill().items_center().gap(10).children(|ui| {
+            ui.row().w_fill().items_center().gap(SPACE_10).children(|ui| {
                 ui.text("Folder to scan:").font_bold();
                 ui.text_input(&mut app.dup_root_input)
                     .placeholder("Choose a drive or folder…")
@@ -152,7 +153,7 @@ pub fn render_duplicate_finder(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
                     app.start_duplicate_scan();
                 }
             });
-            ui.row().w_fill().items_center().gap(16).children(|ui| {
+            ui.row().w_fill().items_center().gap(SPACE_LG).children(|ui| {
                 ui.text("Match by:").text_sm().font_bold();
                 ui.checkbox(&mut app.dup_match_name, "Name");
                 ui.checkbox(&mut app.dup_match_size, "Size");
@@ -166,7 +167,7 @@ pub fn render_duplicate_finder(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
 
         let Some(report) = app.duplicate_report.clone() else {
             ui.card().fill().children(|ui| {
-                ui.container(Style::column().fill().items_center().gap(10))
+                ui.container(Style::column().fill().items_center().gap(SPACE_10))
                     .children(|ui| {
                         ui.spacer();
                         ui.icon(IconName::Copy);
@@ -180,7 +181,7 @@ pub fn render_duplicate_finder(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
         };
 
         ui.card().fill().children(|ui| {
-            ui.row().w_fill().items_center().gap(10).children(|ui| {
+            ui.row().w_fill().items_center().gap(SPACE_10).children(|ui| {
                 ui.heading(format!(
                     "{} duplicate group(s) • {} reclaimable",
                     report.groups.len(),
@@ -217,10 +218,10 @@ pub fn render_duplicate_finder(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
             }
 
             ui.scroll().fill().children(|ui| {
-                ui.column().w_fill().gap(8).children(|ui| {
+                ui.column().w_fill().gap(SPACE_SM).children(|ui| {
                     for (idx, grp) in report.groups.iter().enumerate() {
                         ui.card().w_fill().children(|ui| {
-                            ui.row().w_fill().items_center().gap(8).children(|ui| {
+                            ui.row().w_fill().items_center().gap(SPACE_SM).children(|ui| {
                                 ui.text(format!(
                                     "#{} {} ({} copies × {})",
                                     idx + 1,
@@ -235,7 +236,7 @@ pub fn render_duplicate_finder(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
                             });
                             for file in &grp.files {
                                 let mut checked = app.dup_selected_paths.contains(&file.path);
-                                ui.row().w_fill().items_center().gap(8).children(|ui| {
+                                ui.row().w_fill().items_center().gap(SPACE_SM).children(|ui| {
                                     if ui
                                         .checkbox(&mut checked, file.path.display().to_string())
                                         .changed()
@@ -253,8 +254,8 @@ pub fn render_duplicate_finder(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
 }
 
 pub fn render_startup_and_apps(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
-    ui.column().fill().gap(12).children(|ui| {
-        ui.row().w_fill().items_center().gap(10).children(|ui| {
+    ui.column().fill().gap(SPACE_MD).children(|ui| {
+        ui.row().w_fill().items_center().gap(SPACE_10).children(|ui| {
             let tabs = [
                 (StartupSubTab::StartupApps, "Startup Manager"),
                 (StartupSubTab::InstalledApps, "Installed Apps & Packages"),
@@ -275,7 +276,7 @@ pub fn render_startup_and_apps(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
 
         let Some(snapshot) = app.system_snapshot.clone() else {
             ui.card().fill().children(|ui| {
-                ui.container(Style::column().fill().items_center().gap(10))
+                ui.container(Style::column().fill().items_center().gap(SPACE_10))
                     .children(|ui| {
                         ui.spacer();
                         ui.icon(IconName::Zap);
@@ -309,12 +310,12 @@ pub fn render_startup_and_apps(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
                         return;
                     }
                     ui.scroll().fill().children(|ui| {
-                        ui.column().w_fill().gap(6).children(|ui| {
+                        ui.column().w_fill().gap(SPACE_6).children(|ui| {
                             for entry in &snapshot.startup_entries {
                                 let mut enabled = entry.enabled;
                                 ui.card().w_fill().children(|ui| {
-                                    ui.row().w_fill().items_center().gap(10).children(|ui| {
-                                        ui.column().w_fill().gap(2).children(|ui| {
+                                    ui.row().w_fill().items_center().gap(SPACE_10).children(|ui| {
+                                        ui.column().w_fill().gap(SPACE_2).children(|ui| {
                                             ui.text(&entry.name).font_bold();
                                             ui.text(format!(
                                                 "{} • {}",

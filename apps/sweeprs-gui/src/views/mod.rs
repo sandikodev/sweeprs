@@ -8,7 +8,10 @@ pub mod tools;
 
 use cpui::{Color, IconName, Style, Tone, Ui};
 use sweeprs_core::{ExecutionMode, ExecutionOutcome, RiskTier};
-use sweeprs_gui_core::design_tokens::{NAV_ROW_H, RAIL_W, SIDEBAR_W};
+use sweeprs_gui_core::design_tokens::{
+    NAV_ROW_H, RAIL_W, SIDEBAR_W, SPACE_2, SPACE_3XL, SPACE_6, SPACE_10, SPACE_LG, SPACE_MD,
+    SPACE_SM, SPACE_XL, SPACE_XS,
+};
 use sweeprs_gui_core::{GuiTab, MenuLayout, format_bytes};
 
 use crate::state::{BannerTone, SweeprsApp};
@@ -22,7 +25,7 @@ pub fn render_main_window(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
             render_topbar(app, ui);
 
             if let Some((tone, msg)) = app.banner.clone() {
-                ui.row().w_fill().px(20).pt(10).children(|ui| {
+                ui.row().w_fill().px(SPACE_XL).pt(10).children(|ui| {
                     let cpui_tone = match tone {
                         BannerTone::Info => Tone::Accent,
                         BannerTone::Success => Tone::Success,
@@ -30,24 +33,28 @@ pub fn render_main_window(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
                         BannerTone::Error => Tone::Danger,
                     };
                     let mut dismissed = false;
-                    ui.row().w_fill().gap(8).items_center().children(|ui| {
-                        ui.container(Style::column().w_fill()).children(|ui| {
-                            ui.alert(&msg).tone(cpui_tone);
+                    ui.row()
+                        .w_fill()
+                        .gap(SPACE_SM)
+                        .items_center()
+                        .children(|ui| {
+                            ui.container(Style::column().w_fill()).children(|ui| {
+                                ui.alert(&msg).tone(cpui_tone);
+                            });
+                            if ui
+                                // Icon-only dismiss: small ghost in the banner row,
+                                // accessible name + tooltip via icon_only (ADR 0008).
+                                .button("Dismiss")
+                                .icon(IconName::Close)
+                                .ghost()
+                                .small()
+                                .icon_only()
+                                .tooltip("Dismiss")
+                                .clicked()
+                            {
+                                dismissed = true;
+                            }
                         });
-                        if ui
-                            // Icon-only dismiss: small ghost in the banner row,
-                            // accessible name + tooltip via icon_only (ADR 0008).
-                            .button("Dismiss")
-                            .icon(IconName::Close)
-                            .ghost()
-                            .small()
-                            .icon_only()
-                            .tooltip("Dismiss")
-                            .clicked()
-                        {
-                            dismissed = true;
-                        }
-                    });
                     if dismissed {
                         app.banner = None;
                     }
@@ -57,7 +64,7 @@ pub fn render_main_window(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
             if let Some(busy) = app.busy_label.clone() {
                 render_progress_view(app, ui, &busy);
             } else {
-                ui.container(Style::column().fill().p(20).gap(14))
+                ui.container(Style::column().fill().p(SPACE_XL).gap(14))
                     .children(|ui| match app.active_tab {
                         GuiTab::HealthCheck => health_check::render(app, ui),
                         GuiTab::CustomClean => custom_clean::render(app, ui),
@@ -88,15 +95,15 @@ fn render_sidebar(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
             .w(width)
             .h_fill()
             .bg(sidebar_bg)
-            .p(10)
-            .gap(6),
+            .p(SPACE_10)
+            .gap(SPACE_6),
     )
     .children(|ui| {
         // Brand + hamburger toggle matching CCleaner's top rail
         ui.row()
             .w_fill()
             .items_center()
-            .gap(8)
+            .gap(SPACE_SM)
             .pb(6)
             .children(|ui| {
                 if !collapsed {
@@ -116,7 +123,7 @@ fn render_sidebar(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
                     .row()
                     .w(32.0)
                     .h(32.0)
-                    .p(6)
+                    .p(SPACE_6)
                     .rounded(6)
                     .items_center()
                     .hover(|s| s.bg(Color::hex(0x2f3747)))
@@ -130,7 +137,7 @@ fn render_sidebar(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
             });
 
         ui.scroll().fill().children(|ui| {
-            ui.column().w_fill().gap(2).children(|ui| {
+            ui.column().w_fill().gap(SPACE_2).children(|ui| {
                 if app.prefs.menu_layout == MenuLayout::Categorized && !collapsed {
                     sidebar_section_label(ui, "Clean out clutter");
                 }
@@ -226,8 +233,8 @@ fn render_sidebar(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
             ui.container(
                 Style::column()
                     .w_fill()
-                    .p(10)
-                    .gap(4)
+                    .p(SPACE_10)
+                    .gap(SPACE_XS)
                     .rounded(8)
                     .bg(Color::hex(0x171d29)),
             )
@@ -259,7 +266,7 @@ fn render_sidebar(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
 }
 
 fn sidebar_section_label(ui: &mut Ui<'_>, text: &str) {
-    ui.row().w_fill().px(8).pt(10).pb(4).children(|ui| {
+    ui.row().w_fill().px(SPACE_SM).pt(10).pb(4).children(|ui| {
         ui.text(text)
             .text_sm()
             .font_bold()
@@ -300,7 +307,7 @@ fn sidebar_nav_btn(
         .row()
         .w_fill()
         .h(NAV_ROW_H)
-        .gap(10)
+        .gap(SPACE_10)
         .items_center()
         .rounded(6)
         .bg(bg)
@@ -308,12 +315,12 @@ fn sidebar_nav_btn(
     row = if collapsed {
         // Center the icon by padding, not justify_center: with the fixed
         // row height the icon is vertically centered by items_center, and
-        // px(8) centers it horizontally in the 36px content box. (Live
+        // px(SPACE_SM) centers it horizontally in the 36px content box. (Live
         // testing showed centered-row hit activation failing in the rail;
         // padding-based centering keeps paint and hit rects identical.)
-        row.px(8).py(0)
+        row.px(SPACE_SM).py(0)
     } else {
-        row.px(10).py(7)
+        row.px(SPACE_10).py(7)
     };
     let (_, resp) = row.children_with_response(|ui| {
         ui.icon(icon).text_color(icon_fg);
@@ -342,44 +349,48 @@ fn render_topbar(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
     ui.container(
         Style::column()
             .w_fill()
-            .px(20)
-            .py(12)
-            .gap(8)
+            .px(SPACE_XL)
+            .py(SPACE_MD)
+            .gap(SPACE_SM)
             .bg(Color::hex(0x000000).alpha(0.02)),
     )
     .children(|ui| {
-        ui.row().w_fill().items_center().gap(10).children(|ui| {
-            ui.heading(app.active_tab.title());
-            ui.spacer();
+        ui.row()
+            .w_fill()
+            .items_center()
+            .gap(SPACE_10)
+            .children(|ui| {
+                ui.heading(app.active_tab.title());
+                ui.spacer();
 
-            // One persistent target chip (ADR 0008): the friendly label is
-            // always visible; switching happens in the target switcher
-            // sheet, never in an inline bar that pushes page content down.
-            if let Some(boot) = &app.bootstrap {
-                let current = boot
-                    .available_targets
-                    .iter()
-                    .find(|t| t.id == boot.target_spec);
-                let label = current
-                    .map(|t| t.label.clone())
-                    .unwrap_or_else(|| boot.target_spec.clone());
-                let read_only = current.is_some_and(|t| {
-                    t.capability
-                        == sweeprs_platform::targets::TargetCapability::ReadOnlyGuestInspect
-                }) || boot
-                    .profile
-                    .attributes
-                    .get("execution_capability")
-                    .is_some_and(|v| v == "read_only_guest_inspect");
-                if ui.button(label).icon(IconName::Server).outline().clicked() {
-                    app.target_switch_error = None;
-                    ui.open_dialog("target_switcher");
+                // One persistent target chip (ADR 0008): the friendly label is
+                // always visible; switching happens in the target switcher
+                // sheet, never in an inline bar that pushes page content down.
+                if let Some(boot) = &app.bootstrap {
+                    let current = boot
+                        .available_targets
+                        .iter()
+                        .find(|t| t.id == boot.target_spec);
+                    let label = current
+                        .map(|t| t.label.clone())
+                        .unwrap_or_else(|| boot.target_spec.clone());
+                    let read_only = current.is_some_and(|t| {
+                        t.capability
+                            == sweeprs_platform::targets::TargetCapability::ReadOnlyGuestInspect
+                    }) || boot
+                        .profile
+                        .attributes
+                        .get("execution_capability")
+                        .is_some_and(|v| v == "read_only_guest_inspect");
+                    if ui.button(label).icon(IconName::Server).outline().clicked() {
+                        app.target_switch_error = None;
+                        ui.open_dialog("target_switcher");
+                    }
+                    if read_only {
+                        ui.badge("Read-only").tone(Tone::Accent);
+                    }
                 }
-                if read_only {
-                    ui.badge("Read-only").tone(Tone::Accent);
-                }
-            }
-        });
+            });
     });
 }
 
@@ -401,7 +412,7 @@ fn render_target_switcher_dialog(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
             .muted();
             for target in &targets {
                 let is_current = target.id == current_spec;
-                ui.row().w_fill().items_center().gap(8).children(|ui| {
+                ui.row().w_fill().items_center().gap(SPACE_SM).children(|ui| {
                     ui.icon(IconName::Server);
                     ui.column().w_fill().gap(1).children(|ui| {
                         ui.text(&target.label).font_bold();
@@ -436,7 +447,7 @@ fn render_target_switcher_dialog(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
                         ui.alert(err.clone()).danger();
                     }
                 });
-            ui.row().w_fill().gap(8).justify_end().children(|ui| {
+            ui.row().w_fill().gap(SPACE_SM).justify_end().children(|ui| {
                 if ui.button("Cancel").outline().clicked() {
                     app.target_switch_error = None;
                     ui.close_dialog("target_switcher");
@@ -496,7 +507,7 @@ pub(crate) fn render_execution_outcomes(
     });
     if *expanded {
         ui.scroll().h(120.0).w_fill().children(|ui| {
-            ui.column().w_fill().gap(2).children(|ui| {
+            ui.column().w_fill().gap(SPACE_2).children(|ui| {
                 for outcome in outcomes.iter().take(OUTCOME_DETAIL_LIMIT) {
                     let qid = outcome
                         .quarantine_entry_id
@@ -531,31 +542,37 @@ pub(crate) fn render_execution_outcomes(
 }
 
 fn render_progress_view(app: &mut SweeprsApp, ui: &mut Ui<'_>, busy_label: &str) {
-    ui.container(Style::column().fill().p(32).gap(16).items_center())
-        .children(|ui| {
-            ui.spacer();
-            ui.spinner();
-            ui.title(format!(
-                "{}%",
-                (app.progress_fraction * 100.0).round() as u32
-            ));
-            ui.heading(busy_label);
-            ui.text(&app.latest_event_text).muted().truncate();
-            ui.container(Style::column().w(420.0)).children(|ui| {
-                ui.progress(app.progress_fraction).w_fill();
-            });
-            if app.scan_cancel_requested {
-                // Cancel-ack: the overlay stays until the worker's terminal
-                // event confirms it finished (worker_events.rs is the sole
-                // closer). No banner yet: only that event knows whether any
-                // changes actually happened.
-                ui.text("Stopping... waiting for the worker to confirm it has stopped.")
-                    .muted();
-            } else if ui.button("Stop checking").outline().clicked() {
-                app.scan_cancel_requested = true;
-            }
-            ui.spacer();
+    ui.container(
+        Style::column()
+            .fill()
+            .p(SPACE_3XL)
+            .gap(SPACE_LG)
+            .items_center(),
+    )
+    .children(|ui| {
+        ui.spacer();
+        ui.spinner();
+        ui.title(format!(
+            "{}%",
+            (app.progress_fraction * 100.0).round() as u32
+        ));
+        ui.heading(busy_label);
+        ui.text(&app.latest_event_text).muted().truncate();
+        ui.container(Style::column().w(420.0)).children(|ui| {
+            ui.progress(app.progress_fraction).w_fill();
         });
+        if app.scan_cancel_requested {
+            // Cancel-ack: the overlay stays until the worker's terminal
+            // event confirms it finished (worker_events.rs is the sole
+            // closer). No banner yet: only that event knows whether any
+            // changes actually happened.
+            ui.text("Stopping... waiting for the worker to confirm it has stopped.")
+                .muted();
+        } else if ui.button("Stop checking").outline().clicked() {
+            app.scan_cancel_requested = true;
+        }
+        ui.spacer();
+    });
 }
 
 fn render_permanent_delete_dialog(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
@@ -586,7 +603,7 @@ fn render_permanent_delete_dialog(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
                 &mut app.perm_delete_ack,
                 "I understand these files will be permanently erased.",
             );
-            ui.row().w_fill().gap(8).justify_end().children(|ui| {
+            ui.row().w_fill().gap(SPACE_SM).justify_end().children(|ui| {
                 if ui.button("Cancel").outline().clicked() {
                     ui.close_dialog("perm_delete");
                 }
@@ -617,7 +634,7 @@ fn render_running_browsers_dialog(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
                 "Browser lock files may cause incomplete cache cleanup while these apps stay open:",
             );
             for b in &browsers {
-                ui.row().gap(8).items_center().children(|ui| {
+                ui.row().gap(SPACE_SM).items_center().children(|ui| {
                     ui.icon(IconName::Globe);
                     ui.text(format!("{} ({} process)", b.display_name, b.process_count))
                         .font_bold();
@@ -628,16 +645,20 @@ fn render_running_browsers_dialog(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
             ui.text("Turn this reminder off in Custom Clean → Configure → Advanced.")
                 .text_sm()
                 .muted();
-            ui.row().w_fill().gap(8).justify_end().children(|ui| {
-                if ui
-                    .button("Continue — skip locked files safely")
-                    .primary()
-                    .clicked()
-                {
-                    app.running_browsers.clear();
-                    ui.close_dialog("running_browsers");
-                }
-            });
+            ui.row()
+                .w_fill()
+                .gap(SPACE_SM)
+                .justify_end()
+                .children(|ui| {
+                    if ui
+                        .button("Continue — skip locked files safely")
+                        .primary()
+                        .clicked()
+                    {
+                        app.running_browsers.clear();
+                        ui.close_dialog("running_browsers");
+                    }
+                });
         });
 }
 

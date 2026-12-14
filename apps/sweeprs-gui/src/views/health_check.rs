@@ -4,6 +4,7 @@
 
 use cpui::{Align, IconName, Style, Tone, Ui};
 use sweeprs_core::{ExecutionMode, TargetKind};
+use sweeprs_gui_core::design_tokens::{SPACE_2, SPACE_10, SPACE_LG, SPACE_MD, SPACE_SM, SPACE_XS};
 use sweeprs_gui_core::format_bytes;
 
 use crate::state::SweeprsApp;
@@ -42,11 +43,11 @@ pub fn render(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
     ui.column().fill().gap(14).children(|ui| {
         // Hero summary bar
         ui.card().w_fill().children(|ui| {
-            ui.row().w_fill().items_center().gap(16).children(|ui| {
+            ui.row().w_fill().items_center().gap(SPACE_LG).children(|ui| {
                 if let Some(mascot) = app.health_mascot() {
                     ui.image(mascot).size(64.0, 64.0);
                 }
-                ui.column().w_fill().gap(4).children(|ui| {
+                ui.column().w_fill().gap(SPACE_XS).children(|ui| {
                     let reclaimable_bytes: u64 = reclaimable
                         .iter()
                         .map(|c| c.estimated_bytes)
@@ -93,7 +94,7 @@ pub fn render(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
         });
 
         // 4 CCleaner Health Check dimension cards
-        ui.row().w_fill().gap(12).children(|ui| {
+        ui.row().w_fill().gap(SPACE_MD).children(|ui| {
             health_card(
                 ui,
                 IconName::Trash,
@@ -166,7 +167,7 @@ pub fn render(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
 
             if app.show_health_skipped && !plan.skipped_rules.is_empty() {
                 ui.scroll().h(90.0).w_fill().children(|ui| {
-                    ui.column().w_fill().gap(2).children(|ui| {
+                    ui.column().w_fill().gap(SPACE_2).children(|ui| {
                         for sk in &plan.skipped_rules {
                             ui.text(format!("• {}: {}", sk.rule_id, sk.reason))
                                 .mono()
@@ -206,7 +207,7 @@ pub fn render(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
 }
 
 fn render_welcome_hero(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
-    ui.container(Style::column().fill().items_center().gap(16))
+    ui.container(Style::column().fill().items_center().gap(SPACE_LG))
         .children(|ui| {
             ui.spacer();
             if let Some(mascot) = app.health_mascot() {
@@ -218,7 +219,7 @@ fn render_welcome_hero(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
             ui.text("This first look changes nothing — nothing is moved or removed yet.")
                 .text_sm()
                 .muted();
-            ui.row().gap(10).children(|ui| {
+            ui.row().gap(SPACE_10).children(|ui| {
                 if ui
                     .button("Check this device")
                     .icon(IconName::Play)
@@ -250,12 +251,16 @@ fn health_card(
 ) {
     ui.container(Style::column().w_fill()).children(|ui| {
         ui.card().w_fill().children(|ui| {
-            ui.row().w_fill().items_center().gap(8).children(|ui| {
-                ui.icon(icon);
-                ui.text(title).font_bold();
-                ui.spacer();
-                ui.badge(metric).tone(tone);
-            });
+            ui.row()
+                .w_fill()
+                .items_center()
+                .gap(SPACE_SM)
+                .children(|ui| {
+                    ui.icon(icon);
+                    ui.text(title).font_bold();
+                    ui.spacer();
+                    ui.badge(metric).tone(tone);
+                });
             ui.text(subtitle).text_sm().muted();
         });
     });
