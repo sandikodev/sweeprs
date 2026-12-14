@@ -11,16 +11,29 @@
   !define TARGET "x86_64-pc-windows-msvc"
 !endif
 
+; Defaults are relative to this script's directory (packaging/). CI passes
+; absolute /DROOT, /DRELEASE and /DDIST because makensis resolves relative
+; File paths inconsistently across versions.
+!ifndef ROOT
+  !define ROOT "../../.."
+!endif
+!ifndef RELEASE
+  !define RELEASE "${ROOT}/target/${TARGET}/release"
+!endif
+!ifndef DIST
+  !define DIST "${ROOT}/dist"
+!endif
+
 Name "sweeprs ${VERSION}"
-OutFile "../../../dist/sweeprs-setup-${VERSION}.exe"
+OutFile "${DIST}/sweeprs-setup-${VERSION}.exe"
 Unicode True
 InstallDir "$LOCALAPPDATA\Programs\sweeprs"
 InstallDirRegKey HKCU "Software\sandikodev\sweeprs" "InstallDir"
 RequestExecutionLevel user
 
 !define MUI_ABORTWARNING
-!define MUI_ICON "../assets/sweepy.ico"
-!define MUI_UNICON "../assets/sweepy.ico"
+!define MUI_ICON "${ROOT}/apps/sweeprs-gui/assets/sweepy.ico"
+!define MUI_UNICON "${ROOT}/apps/sweeprs-gui/assets/sweepy.ico"
 
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_DIRECTORY
@@ -37,11 +50,11 @@ RequestExecutionLevel user
 Section "sweeprs Core & Desktop" SecMain
   SetOutPath "$INSTDIR"
 
-  File "../../../target/${TARGET}/release/sweeprs-gui.exe"
-  File "../../../target/${TARGET}/release/sweeprs.exe"
-  File "../../../target/${TARGET}/release/sweeprs-tui.exe"
-  File "../../../README.md"
-  File "../../../CATALOG.md"
+  File "${RELEASE}/sweeprs-gui.exe"
+  File "${RELEASE}/sweeprs.exe"
+  File "${RELEASE}/sweeprs-tui.exe"
+  File "${ROOT}/README.md"
+  File "${ROOT}/CATALOG.md"
 
   WriteUninstaller "$INSTDIR\Uninstall.exe"
 

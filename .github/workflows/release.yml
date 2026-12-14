@@ -165,6 +165,7 @@ jobs:
         if: matrix.archive == 'zip'
         shell: pwsh
         run: |
+          $ErrorActionPreference = "Stop"
           $stage = "dist/stage"
           $out = "dist/sweeprs-${{ steps.meta.outputs.tag }}-${{ matrix.target }}.zip"
           New-Item -ItemType Directory -Force -Path $stage | Out-Null
@@ -222,14 +223,21 @@ jobs:
         if: matrix.build_gui && matrix.archive == 'zip'
         shell: pwsh
         run: |
+          $ErrorActionPreference = "Stop"
           choco install nsis -y --no-progress
           New-Item -ItemType Directory -Force -Path dist | Out-Null
-          # NSIS resolves File paths relative to the current directory, and the
-          # script's paths are written relative to its own location
-          # (apps/sweeprs-gui/packaging), so run makensis from that directory.
-          Push-Location "apps/sweeprs-gui/packaging"
-          & "${env:ProgramFiles(x86)}\NSIS\makensis.exe" "/DVERSION=${{ steps.meta.outputs.tag }}" "/DTARGET=${{ matrix.target }}" "sweeprs-setup.nsi"
-          Pop-Location
+          # makensis resolves relative File paths inconsistently across versions,
+          # so hand it absolute roots instead of relying on the working directory.
+          $root = (Get-Location).Path
+          $release = Join-Path $root "target/${{ matrix.target }}/release"
+          $dist = Join-Path $root "dist"
+          foreach ($exe in "sweeprs-gui.exe", "sweeprs.exe", "sweeprs-tui.exe") {
+            if (-not (Test-Path (Join-Path $release $exe))) {
+              throw "missing release binary: $release\$exe"
+            }
+          }
+          & "${env:ProgramFiles(x86)}\NSIS\makensis.exe" "/DVERSION=${{ steps.meta.outputs.tag }}" "/DTARGET=${{ matrix.target }}" "/DROOT=$root" "/DRELEASE=$release" "/DDIST=$dist" "apps/sweeprs-gui/packaging/sweeprs-setup.nsi"
+          if ($LASTEXITCODE -ne 0) { throw "makensis failed with exit code $LASTEXITCODE" }
 
       - name: Upload target archive
         uses: actions/upload-artifact@v7
