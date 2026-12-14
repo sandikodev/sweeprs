@@ -30,10 +30,17 @@ pub fn render(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
                 (RiskTier::Destructive, "Risk: Destructive"),
             ];
             ui.select(&mut app.risk_ceiling, &risks).w(145.0);
-            ui.checkbox(
-                &mut app.prefs.compatible_rules_only,
-                "Compatible rules only",
-            );
+            // Single editor for `compatible_rules_only`: this header is where the
+            // rule-tree filter it drives lives; do not add a second editor in Settings.
+            if ui
+                .checkbox(
+                    &mut app.prefs.compatible_rules_only,
+                    "Compatible rules only",
+                )
+                .changed()
+            {
+                app.save_preferences();
+            }
             ui.checkbox(&mut app.include_hidden, "Hidden files");
             if ui
                 .button("Configure")

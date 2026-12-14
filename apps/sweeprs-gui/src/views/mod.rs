@@ -485,17 +485,17 @@ fn render_running_browsers_dialog(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
                         .font_bold();
                 });
             }
-            ui.checkbox(
-                &mut app.prefs.skip_browser_prompt,
-                "Don't remind me about running browsers",
-            );
+            // Read-only pointer only: `skip_browser_prompt` is edited once, in
+            // Custom Clean > Configure > Advanced (see custom_clean.rs).
+            ui.text("Turn this reminder off in Custom Clean → Configure → Advanced.")
+                .text_sm()
+                .muted();
             ui.row().w_fill().gap(8).justify_end().children(|ui| {
                 if ui
                     .button("Continue — skip locked files safely")
                     .primary()
                     .clicked()
                 {
-                    app.save_preferences();
                     app.running_browsers.clear();
                     ui.close_dialog("running_browsers");
                 }

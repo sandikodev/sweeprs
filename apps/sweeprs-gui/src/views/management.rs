@@ -152,7 +152,10 @@ pub fn render_virtual_targets(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
                     .muted();
                 });
                 if ui
-                    .switch(&mut app.allow_host_bridge, "Allow access to Windows drive (WSL /mnt)")
+                    .switch(
+                        &mut app.allow_host_bridge,
+                        "Allow isolated guest workspaces to access the Windows drive (WSL /mnt)",
+                    )
                     .changed()
                     && let Some(worker) = &app.worker
                 {
