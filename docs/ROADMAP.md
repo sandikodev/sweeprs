@@ -34,7 +34,7 @@ Phases 0–4 are implemented and pass offline workspace tests on Linux. Architec
 
 ### 5.3 ADB & Shizuku Android Transport
 - Validate `AdbBridge` allowlisted read-only probes (`getprop`, `pm path`) against physical Android devices over USB/wireless ADB rather than mock `CommandRunner` fixtures alone.
-- Design and implement a binder IPC adapter for `ShizukuBridge` so `AndroidTransport::ShizukuBridge` can graduate from advisory-only to scoped, verified execution.
+- Design and implement a binder IPC adapter for `ShizukuBridge` so `AndroidTransport::ShizukuBridge` can graduate from advisory-only to scoped, verified execution. Deferred by [ADR 0005](adr/0005-shizuku-advisory-only.md) until a physical device + binder-IPC ADR amendment exist; the transport stays advisory-only (`reachable: false`) until then.
 
 ### 5.4 Desktop GUI & Multi-DE Tray Verification (`apps/sweeprs-gui`)
 - `crates/sweeprs-gui-core` (`GuiAppController`, `GuiBootstrap`, `TrayMenuModel`, `TrayCapability`) is implemented and passes `cargo test --workspace --offline`.
