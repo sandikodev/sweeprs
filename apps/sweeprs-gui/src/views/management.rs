@@ -30,7 +30,7 @@ pub fn render_quarantine(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
                 });
                 ui.checkbox(&mut app.quarantine_overwrite, "Overwrite on restore");
                 ui.text("Remove after (days):");
-                ui.number_input(&mut app.quarantine_prune_days, 0..=365)
+                ui.number_input(&mut app.quarantine_prune_days, 1..=365)
                     .w(70.0);
                 if ui
                     .button("Remove old stored items")
@@ -291,7 +291,7 @@ pub fn render_settings(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
                         if ui
                             .checkbox(
                                 &mut app.prefs.use_quarantine,
-                                "Stage cleaned items in Quarantine (optional undo buffer; uncheck to delete directly)",
+                                "Health Check cleanup: stage items in Quarantine first (optional undo buffer; uncheck to clean up permanently from Health Check)",
                             )
                             .changed()
                         {
@@ -390,6 +390,10 @@ pub fn render_settings(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
                         (GuiTab::CustomClean, "Custom Clean"),
                         (GuiTab::DiskAnalyzer, "Disk Analyzer"),
                         (GuiTab::DuplicateFinder, "Duplicate Finder"),
+                        (GuiTab::StartupAndApps, "Startup & Apps"),
+                        (GuiTab::Quarantine, "Quarantine"),
+                        (GuiTab::VirtualTargets, "Virtual Targets"),
+                        (GuiTab::Settings, "Settings"),
                     ];
                     ui.field("Landing page at startup").children(|ui| {
                         if ui

@@ -4,7 +4,7 @@
 //! - Right `Your scan results` table with sortable/expandable rows (totals are
 //!   recomputed from the existing plan when rule selection changes; there are
 //!   no live sizes before the first scan)
-//! - Right-side `Configure` sheet (Cookies, Include, Ignore, Age, Advanced)
+//! - Right-side `Configure` sheet (Cookies, Include / Exclude, Age, Advanced)
 //! - Sticky footer (`X selected`, `Check now`/`Check again`, `Clean up safely (stored first)`, `Erase permanently…`)
 
 use cpui::{Align, IconName, Side, Style, TableColumn, Tone, Ui};
@@ -431,8 +431,7 @@ fn render_configure_sheet(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
         .children(|ui| {
             let tabs = [
                 (ConfigureTab::Cookies, "Cookies"),
-                (ConfigureTab::FilesToClean, "Include"),
-                (ConfigureTab::FilesToIgnore, "Ignore"),
+                (ConfigureTab::FilesToClean, "Include / Exclude"),
                 (ConfigureTab::DeletingFiles, "Age"),
                 (ConfigureTab::Advanced, "Advanced"),
             ];
@@ -474,7 +473,7 @@ fn render_configure_sheet(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
                         }
                     });
                 }
-                ConfigureTab::FilesToClean | ConfigureTab::FilesToIgnore => {
+                ConfigureTab::FilesToClean => {
                     ui.column().w_fill().gap(10).children(|ui| {
                         ui.text("Include and Ignore paths are managed centrally in Settings -> Include / Exclude to avoid duplicate rules.")
                             .muted();

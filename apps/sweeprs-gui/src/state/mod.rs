@@ -38,7 +38,6 @@ pub enum CustomCleanSubTab {
 pub enum ConfigureTab {
     Cookies,
     FilesToClean,
-    FilesToIgnore,
     DeletingFiles,
     Advanced,
 }
