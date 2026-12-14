@@ -225,6 +225,7 @@ verification_notes = "synthetic test"
             categories: Vec::new(),
             max_risk_tier: RiskTier::Safe,
             include_hidden: false,
+            ..ScanRequest::default()
         })
         .expect("scan should succeed");
     assert_eq!(plan.candidates.len(), 1);
@@ -345,6 +346,7 @@ verification_notes = "synthetic test"
             categories: Vec::new(),
             max_risk_tier: RiskTier::Safe,
             include_hidden: false,
+            ..ScanRequest::default()
         })
         .expect("scan should succeed");
 

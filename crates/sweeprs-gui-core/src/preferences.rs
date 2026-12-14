@@ -78,13 +78,10 @@ pub struct GuiPreferences {
     pub landing_tab: GuiTab,
     pub sidebar_collapsed: bool,
     pub show_tray_icon: bool,
-    pub minimize_to_tray: bool,
     pub use_quarantine: bool,
     pub compatible_rules_only: bool,
     pub min_age_hours_temp: u64,
     pub skip_browser_prompt: bool,
-    pub trusted_cookie_sites: Vec<String>,
-    pub include_paths: Vec<PathBuf>,
     pub exclude_globs: Vec<String>,
     pub protected_paths: Vec<PathBuf>,
     pub schedule_enabled: bool,
@@ -93,7 +90,7 @@ pub struct GuiPreferences {
 
 impl Default for GuiPreferences {
     /// Defaults derive from [`SweeprsConfig::default()`] so universal defaults
-    /// (trusted sites, exclusions, schedule, ...) are defined exactly once.
+    /// (exclusions, schedule, ...) are defined exactly once.
     fn default() -> Self {
         Self::from_sweeprs_config(&SweeprsConfig::default())
     }
@@ -139,13 +136,10 @@ impl GuiPreferences {
             landing_tab,
             sidebar_collapsed: cfg.gui.sidebar_collapsed,
             show_tray_icon: cfg.gui.show_status_indicator,
-            minimize_to_tray: cfg.gui.minimize_to_background,
             use_quarantine: cfg.general.use_quarantine,
             compatible_rules_only: cfg.general.compatible_rules_only,
             min_age_hours_temp: cfg.general.min_age_hours_temp,
             skip_browser_prompt: cfg.gui.skip_browser_prompt,
-            trusted_cookie_sites: cfg.gui.trusted_cookie_sites.clone(),
-            include_paths: cfg.general.include_paths.clone(),
             exclude_globs: cfg.general.exclude_globs.clone(),
             protected_paths: cfg.policy.extra_protected_prefixes.clone(),
             schedule_enabled: cfg.gui.schedule_enabled,
@@ -158,7 +152,6 @@ impl GuiPreferences {
         cfg.general.use_quarantine = self.use_quarantine;
         cfg.general.compatible_rules_only = self.compatible_rules_only;
         cfg.general.min_age_hours_temp = self.min_age_hours_temp;
-        cfg.general.include_paths = self.include_paths.clone();
         cfg.general.exclude_globs = self.exclude_globs.clone();
         cfg.policy.extra_protected_prefixes = self.protected_paths.clone();
 
@@ -176,9 +169,7 @@ impl GuiPreferences {
         cfg.gui.landing_tab = self.landing_tab.as_str().to_string();
         cfg.gui.sidebar_collapsed = self.sidebar_collapsed;
         cfg.gui.show_status_indicator = self.show_tray_icon;
-        cfg.gui.minimize_to_background = self.minimize_to_tray;
         cfg.gui.skip_browser_prompt = self.skip_browser_prompt;
-        cfg.gui.trusted_cookie_sites = self.trusted_cookie_sites.clone();
         cfg.gui.schedule_enabled = self.schedule_enabled;
         cfg.gui.schedule_interval_days = self.schedule_interval_days;
     }

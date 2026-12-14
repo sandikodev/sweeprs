@@ -324,6 +324,16 @@ pub struct ScanRequest {
     pub max_risk_tier: RiskTier,
     #[serde(default)]
     pub include_hidden: bool,
+    /// Global exclude globs from `[general].exclude_globs`; the engine
+    /// unions them with each rule's own `exclude_globs` when building the
+    /// per-rule `CleanupFilter` stored on candidates (scan/apply symmetry
+    /// is preserved because the merged filter travels with the candidate).
+    #[serde(default)]
+    pub exclude_globs: Vec<String>,
+    /// Global minimum-age floor from `[general].min_age_hours_temp`; the
+    /// engine raises each rule's `min_age_hours` to at least this value.
+    #[serde(default)]
+    pub min_age_hours_floor: Option<u64>,
 }
 
 /// Immutable, digest-bound cleanup plan produced by `CleanerEngine::scan`.

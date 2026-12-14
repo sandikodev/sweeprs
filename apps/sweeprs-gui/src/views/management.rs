@@ -325,15 +325,6 @@ pub fn render_settings(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
                                 worker.send(WorkerCommand::RefreshTray);
                             }
                         }
-                        if ui
-                            .checkbox(
-                                &mut app.prefs.minimize_to_tray,
-                                "Keep running in the system tray when the main window closes (saved preference — not yet applied by this build)",
-                            )
-                            .changed()
-                        {
-                            app.save_preferences();
-                        }
                     });
 
                     ui.card().w_fill().children(|ui| {
@@ -436,42 +427,8 @@ pub fn render_settings(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
             SettingsSubTab::IncludesExclusions => {
                 ui.column().w_fill().gap(12).children(|ui| {
                     ui.card().w_fill().children(|ui| {
-                        ui.heading("Custom Include Folders");
-                        ui.text("Saved preference — folders recorded here for reference; scans use each rule's own paths.")
-                            .muted();
-                        ui.row().w_fill().gap(8).children(|ui| {
-                            ui.text_input(&mut app.configure_include_input)
-                                .placeholder("/path/to/custom/cache")
-                                .w_fill();
-                            if ui.button("Add").primary().clicked() {
-                                let raw = app.configure_include_input.trim();
-                                if !raw.is_empty() {
-                                    app.prefs.include_paths.push(PathBuf::from(raw));
-                                    app.configure_include_input.clear();
-                                    app.save_preferences();
-                                }
-                            }
-                        });
-                        let mut remove_idx = None;
-                        for (i, p) in app.prefs.include_paths.iter().enumerate() {
-                            ui.row().w_fill().items_center().children(|ui| {
-                                ui.text(p.display().to_string()).mono();
-                                ui.spacer();
-                                // Icon-only row action; small keeps the list-row height (ADR 0008 exception).
-                                if ui.button("Remove").icon(IconName::Trash).ghost().small().icon_only().tooltip("Remove").clicked() {
-                                    remove_idx = Some(i);
-                                }
-                            });
-                        }
-                        if let Some(i) = remove_idx {
-                            app.prefs.include_paths.remove(i);
-                            app.save_preferences();
-                        }
-                    });
-
-                    ui.card().w_fill().children(|ui| {
                         ui.heading("Excluded Glob Patterns");
-                        ui.text("Saved preference — patterns recorded here for reference; scans apply each rule's own exclude patterns.")
+                        ui.text("Added to every rule's own exclude patterns during scans.")
                             .muted();
                         ui.row().w_fill().gap(8).children(|ui| {
                             ui.text_input(&mut app.configure_exclude_input)

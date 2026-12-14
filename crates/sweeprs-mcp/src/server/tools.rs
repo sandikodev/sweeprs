@@ -93,11 +93,20 @@ impl<P: PlatformAdapter, R: RuleProvider> McpServer<P, R> {
         Ok({
             let args: ScanCleanupArgs = serde_json::from_value(raw_args)
                 .map_err(|e| RpcFailure::invalid_params(format!("invalid arguments: {e}")))?;
+            let (exclude_globs, min_age_hours_floor) = match &self.host_config {
+                Some(cfg) => (
+                    cfg.general_exclude_globs.clone(),
+                    Some(cfg.general_min_age_hours),
+                ),
+                None => (Vec::new(), None),
+            };
             let req = ScanRequest {
                 rule_ids: args.rule_ids,
                 categories: args.categories,
                 max_risk_tier: args.max_risk_tier,
                 include_hidden: args.include_hidden,
+                exclude_globs,
+                min_age_hours_floor,
             };
             let plan = self.run_target_scan(args.target.as_deref(), &req)?;
             let mut result =

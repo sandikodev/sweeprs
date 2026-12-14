@@ -167,6 +167,9 @@ fn run_scan(ctx: CommandContext, args: ScanArgs) -> CliResult<()> {
         categories: args.categories.into_iter().map(Into::into).collect(),
         max_risk_tier: args.max_risk.into(),
         include_hidden: args.include_hidden || cfg.general.include_hidden,
+        // Global [general] filter wiring (P0-3): union globs + age floor.
+        exclude_globs: cfg.general.exclude_globs.clone(),
+        min_age_hours_floor: Some(cfg.general.min_age_hours_temp),
     };
     let plan = engine.scan(&req, &sink)?;
 

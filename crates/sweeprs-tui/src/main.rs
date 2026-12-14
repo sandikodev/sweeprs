@@ -126,6 +126,8 @@ fn build_host_for_target(
     });
     let scan_req = ScanRequest {
         include_hidden: cfg.general.include_hidden,
+        exclude_globs: cfg.general.exclude_globs.clone(),
+        min_age_hours_floor: Some(cfg.general.min_age_hours_temp),
         ..ScanRequest::default()
     };
     host.scan(&scan_req)?;

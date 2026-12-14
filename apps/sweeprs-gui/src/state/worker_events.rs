@@ -243,6 +243,8 @@ impl SweeprsApp {
                             rule_ids: Vec::new(),
                             max_risk_tier: RiskTier::Safe,
                             include_hidden: self.include_hidden,
+                            exclude_globs: self.prefs.exclude_globs.clone(),
+                            min_age_hours_floor: Some(self.prefs.min_age_hours_temp),
                         });
                     }
                 }

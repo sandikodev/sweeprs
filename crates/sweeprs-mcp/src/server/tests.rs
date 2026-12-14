@@ -686,10 +686,16 @@ verification_notes = "Temporary unit test rule."
     .unwrap();
 
     let qdir = root.join("quarantine");
+    // The fixture files are brand-new, so drop the global temp age floor
+    // to 0 for this test: with the default floor (24) the age filter would
+    // legitimately exclude every fresh fixture file (P0-3 wiring).
+    let config_toml = root.join("config.toml");
+    fs::write(&config_toml, "[general]\nmin_age_hours_temp = 0\n").unwrap();
     let mut server = McpServer::from_host_options(
         Some(&rules_dir),
         &HostOptions {
             quarantine_dir: Some(qdir.clone()),
+            config_or_policy: Some(config_toml.clone()),
             ..Default::default()
         },
     )

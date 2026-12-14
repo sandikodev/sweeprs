@@ -4,7 +4,7 @@
 //! - Right `Your scan results` table with sortable/expandable rows (totals are
 //!   recomputed from the existing plan when rule selection changes; there are
 //!   no live sizes before the first scan)
-//! - Right-side `Configure` sheet (Cookies, Include / Exclude, Age, Advanced)
+//! - Right-side `Configure` sheet (Exclude, Age, Advanced)
 //! - Sticky footer (`X selected`, `Check now`/`Check again`, `Clean up safely (stored first)`, `Erase permanently…`)
 
 use cpui::{Align, IconName, Side, Style, TableColumn, Tone, Ui};
@@ -435,57 +435,19 @@ fn render_configure_sheet(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
         .side(Side::Right)
         .children(|ui| {
             let tabs = [
-                (ConfigureTab::Cookies, "Cookies"),
-                (ConfigureTab::FilesToClean, "Include / Exclude"),
+                (ConfigureTab::FilesToClean, "Exclude"),
                 (ConfigureTab::DeletingFiles, "Age"),
                 (ConfigureTab::Advanced, "Advanced"),
             ];
             ui.tabs(&mut app.configure_tab, &tabs).line();
 
             ui.scroll().fill().children(|ui| match app.configure_tab {
-                ConfigureTab::Cookies => {
-                    ui.column().w_fill().gap(8).children(|ui| {
-                        ui.text("Trusted sites (saved preference — recorded in your config; browser cleaning currently follows each rule's own settings):")
-                            .font_bold();
-                        ui.row().w_fill().gap(6).children(|ui| {
-                            ui.text_input(&mut app.configure_cookie_input)
-                                .placeholder("e.g. github.com")
-                                .w_fill();
-                            if ui.button("Add").primary().clicked() {
-                                let domain = app.configure_cookie_input.trim().to_string();
-                                if !domain.is_empty()
-                                    && !app.prefs.trusted_cookie_sites.contains(&domain)
-                                {
-                                    app.prefs.trusted_cookie_sites.push(domain);
-                                    app.configure_cookie_input.clear();
-                                    app.save_preferences();
-                                }
-                            }
-                        });
-                        let mut remove_idx = None;
-                        for (idx, site) in app.prefs.trusted_cookie_sites.iter().enumerate() {
-                            ui.row().w_fill().items_center().children(|ui| {
-                                ui.text(site).mono();
-                                ui.spacer();
-                                // Icon-only row action; small keeps the list-row height (ADR 0008 exception).
-                                if ui.button("Remove").icon(IconName::Trash).ghost().small().icon_only().tooltip("Remove").clicked() {
-                                    remove_idx = Some(idx);
-                                }
-                            });
-                        }
-                        if let Some(idx) = remove_idx {
-                            app.prefs.trusted_cookie_sites.remove(idx);
-                            app.save_preferences();
-                        }
-                    });
-                }
                 ConfigureTab::FilesToClean => {
                     ui.column().w_fill().gap(10).children(|ui| {
-                        ui.text("Include and Ignore paths are managed centrally in Settings -> Include / Exclude to avoid duplicate rules.")
+                        ui.text("Exclude patterns are managed centrally in Settings -> Include / Exclude to avoid duplicate rules.")
                             .muted();
                         ui.text(format!(
-                            "Currently configured: {} include path(s), {} exclude glob(s).",
-                            app.prefs.include_paths.len(),
+                            "Currently configured: {} exclude glob(s).",
                             app.prefs.exclude_globs.len()
                         ))
                         .text_sm();
@@ -505,7 +467,7 @@ fn render_configure_sheet(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
                             app.prefs.min_age_hours_temp = u64::from(hours);
                             app.save_preferences();
                         }
-                        ui.text("Saved preference — informational for now: temp rules enforce their own per-rule minimum age; this value does not override them.")
+                        ui.text("Global floor: scans keep temp files younger than this (or younger than each rule's own guard) — the stricter value wins.")
                             .text_sm()
                             .muted();
                     });

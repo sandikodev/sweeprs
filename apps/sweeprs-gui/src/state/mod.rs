@@ -36,7 +36,6 @@ pub enum CustomCleanSubTab {
 /// Configure drawer sub-sections inside Custom Clean.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum ConfigureTab {
-    Cookies,
     FilesToClean,
     DeletingFiles,
     Advanced,
@@ -132,8 +131,6 @@ pub struct SweeprsApp {
     pub show_custom_skipped: bool,
     pub show_health_outcomes: bool,
     pub show_custom_outcomes: bool,
-    pub configure_cookie_input: String,
-    pub configure_include_input: String,
     pub configure_exclude_input: String,
 
     // Disk Analyzer inputs
@@ -199,7 +196,7 @@ impl SweeprsApp {
             mascot_sleep,
             active_tab,
             custom_subtab: CustomCleanSubTab::Junk,
-            configure_tab: ConfigureTab::Cookies,
+            configure_tab: ConfigureTab::FilesToClean,
             settings_subtab: SettingsSubTab::General,
             startup_subtab: StartupSubTab::StartupApps,
             bootstrap: None,
@@ -227,8 +224,6 @@ impl SweeprsApp {
             show_custom_skipped: false,
             show_health_outcomes: false,
             show_custom_outcomes: false,
-            configure_cookie_input: String::new(),
-            configure_include_input: String::new(),
             configure_exclude_input: String::new(),
             analyze_root: ".".to_string(),
             analyze_depth: 3,

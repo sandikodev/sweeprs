@@ -34,6 +34,8 @@ pub enum WorkerCommand {
         rule_ids: Vec<String>,
         max_risk_tier: RiskTier,
         include_hidden: bool,
+        exclude_globs: Vec<String>,
+        min_age_hours_floor: Option<u64>,
     },
     Apply {
         plan: Box<ExecutionPlan>,
@@ -202,12 +204,16 @@ fn run_worker_loop(
                 rule_ids,
                 max_risk_tier,
                 include_hidden,
+                exclude_globs,
+                min_age_hours_floor,
             } => {
                 let req = ScanRequest {
                     rule_ids,
                     categories: Vec::new(),
                     max_risk_tier,
                     include_hidden,
+                    exclude_globs,
+                    min_age_hours_floor,
                 };
                 match controller.scan(&req) {
                     Ok(plan) => {

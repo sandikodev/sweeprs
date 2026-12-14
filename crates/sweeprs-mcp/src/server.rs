@@ -146,6 +146,10 @@ fn build_rules(rules_dir: Option<&Path>) -> Result<TomlRuleProvider, McpError> {
 struct HostServerConfig {
     rules_dir: Option<PathBuf>,
     options: HostOptions,
+    /// Global `[general]` filter captured from the runtime config so MCP
+    /// scans apply the same union globs / age floor as every frontend.
+    general_exclude_globs: Vec<String>,
+    general_min_age_hours: u64,
 }
 
 impl HostServerConfig {
@@ -200,6 +204,8 @@ impl McpServer<HostPlatformAdapter, TomlRuleProvider> {
         server.host_config = Some(HostServerConfig {
             rules_dir: rules_dir.map(Path::to_path_buf),
             options: options.clone(),
+            general_exclude_globs: runtime.config.general.exclude_globs.clone(),
+            general_min_age_hours: runtime.config.general.min_age_hours_temp,
         });
         Ok(server)
     }

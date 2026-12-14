@@ -3,8 +3,6 @@
 //! This module defines pure, vendor-free `serde` data contracts (`schema_version = 1`).
 //! OS-native path discovery and TOML/JSON file I/O live in `sweeprs-platform`.
 
-use std::path::PathBuf;
-
 use serde::{Deserialize, Serialize};
 
 use crate::model::{default_schema_version, RiskTier, CURRENT_SCHEMA_VERSION};
@@ -48,7 +46,6 @@ pub struct GeneralConfig {
     pub compatible_rules_only: bool,
     pub min_age_hours_temp: u64,
     pub include_hidden: bool,
-    pub include_paths: Vec<PathBuf>,
     pub exclude_globs: Vec<String>,
 }
 
@@ -61,7 +58,6 @@ impl Default for GeneralConfig {
             compatible_rules_only: true,
             min_age_hours_temp: 24,
             include_hidden: false,
-            include_paths: Vec::new(),
             exclude_globs: vec!["*.lock".to_string(), "*.pid".to_string()],
         }
     }
@@ -154,7 +150,6 @@ pub struct GuiConfig {
     pub show_status_indicator: bool,
     pub minimize_to_background: bool,
     pub skip_browser_prompt: bool,
-    pub trusted_cookie_sites: Vec<String>,
     pub schedule_enabled: bool,
     pub schedule_interval_days: u32,
 }
@@ -169,11 +164,6 @@ impl Default for GuiConfig {
             show_status_indicator: true,
             minimize_to_background: true,
             skip_browser_prompt: false,
-            trusted_cookie_sites: vec![
-                "github.com".to_string(),
-                "accounts.google.com".to_string(),
-                "login.microsoftonline.com".to_string(),
-            ],
             schedule_enabled: false,
             schedule_interval_days: 14,
         }

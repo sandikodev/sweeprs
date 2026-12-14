@@ -373,11 +373,7 @@ impl<P: PlatformAdapter, R: RuleProvider> CleanerEngine for DefaultCleanerEngine
                 continue;
             }
 
-            let filter = CleanupFilter {
-                exclude_globs: rule.exclude_globs.clone(),
-                min_age_hours: rule.min_age_hours,
-                include_hidden: request.include_hidden,
-            };
+            let filter = merged_cleanup_filter(rule, request);
 
             let resolved_paths =
                 self.platform
@@ -747,6 +743,29 @@ impl<P: PlatformAdapter, R: RuleProvider> DefaultCleanerEngine<P, R> {
     }
 }
 
+/// Builds the per-rule [`CleanupFilter`] for one scan: the rule's own
+/// globs unioned with the request's global globs, and the rule's
+/// minimum age raised to the request's global floor when present. The
+/// merged filter is stored on each candidate, so apply re-measures with
+/// exactly the filter that produced the plan (scan/apply symmetry).
+fn merged_cleanup_filter(rule: &RuleDefinition, request: &ScanRequest) -> CleanupFilter {
+    let mut exclude_globs = rule.exclude_globs.clone();
+    for glob in &request.exclude_globs {
+        if !exclude_globs.contains(glob) {
+            exclude_globs.push(glob.clone());
+        }
+    }
+    let min_age_hours = match (rule.min_age_hours, request.min_age_hours_floor) {
+        (Some(rule_age), Some(floor)) => Some(rule_age.max(floor)),
+        (rule_age, floor) => rule_age.or(floor),
+    };
+    CleanupFilter {
+        exclude_globs,
+        min_age_hours,
+        include_hidden: request.include_hidden,
+    }
+}
+
 fn record_skip(
     sink: &dyn EventSink,
     skipped_rules: &mut Vec<SkippedRule>,
@@ -1094,6 +1113,38 @@ mod tests {
         }
     }
 
+    #[test]
+    fn merged_cleanup_filter_unions_globs_and_raises_age_floor() {
+        let mut rule = make_rule("r1", PathBuf::from("/tmp/x"), RiskTier::Safe, false);
+        rule.exclude_globs = vec!["*.lock".to_string()];
+        rule.min_age_hours = Some(24);
+        let request = ScanRequest {
+            exclude_globs: vec!["*.pid".to_string(), "*.lock".to_string()],
+            min_age_hours_floor: Some(48),
+            ..ScanRequest::default()
+        };
+        let merged = merged_cleanup_filter(&rule, &request);
+        assert_eq!(
+            merged.exclude_globs,
+            vec!["*.lock".to_string(), "*.pid".to_string()],
+            "global globs union onto rule globs without duplicates"
+        );
+        assert_eq!(merged.min_age_hours, Some(48), "floor raises the rule age");
+
+        rule.min_age_hours = None;
+        let no_floor = ScanRequest::default();
+        assert_eq!(merged_cleanup_filter(&rule, &no_floor).min_age_hours, None);
+        let floored = ScanRequest {
+            min_age_hours_floor: Some(24),
+            ..ScanRequest::default()
+        };
+        assert_eq!(
+            merged_cleanup_filter(&rule, &floored).min_age_hours,
+            Some(24),
+            "floor applies when the rule declares no age guard"
+        );
+    }
+
     #[cfg(unix)]
     #[test]
     fn calculate_path_stats_ignores_nested_symlinks() {
@@ -1170,6 +1221,7 @@ mod tests {
                     categories: Vec::new(),
                     max_risk_tier: RiskTier::Safe,
                     include_hidden: true,
+                    ..ScanRequest::default()
                 },
                 &sink,
             )
