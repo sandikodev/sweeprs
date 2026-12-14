@@ -39,7 +39,7 @@ Phases 0–4 are implemented and pass offline workspace tests on Linux. Architec
 ### 5.4 Desktop GUI & Multi-DE Tray Verification (`apps/sweeprs-gui`)
 - `crates/sweeprs-gui-core` (`GuiAppController`, `GuiBootstrap`, `TrayMenuModel`, `TrayCapability`) is implemented and passes `cargo test --workspace --offline`.
 - [apps/sweeprs-gui](../apps/sweeprs-gui/README.md) provides a native CPU-rendered desktop GUI (`cpui` + `winit` + `softbuffer` + `swash` + `AccessKit`) and multi-DE system tray (`tray-icon` on Windows/macOS with Common-Controls v6 manifest, D-Bus `ksni` on Linux), excluded from root `Cargo.toml` because it uses Rust edition 2024 (MSRV 1.92). It compiles and launches on Windows native and compiles on Linux.
-- Remaining gate: bundle `.exe` (NSIS), `.dmg`, and `.deb`/`.AppImage` on CI/desktop runners and smoke-test tray hosts across GNOME (AppIndicator extension), KDE Plasma, XFCE, wlroots (`waybar`), and macOS.
+- Remaining gate: `.deb` packaging plus smoke-test tray hosts across GNOME (AppIndicator extension), KDE Plasma, XFCE, wlroots (`waybar`), and macOS. NSIS `.exe`, `.dmg`, and Linux `.AppImage` bundling is wired and was verified end-to-end by a non-tag `release.yml` trial run (artifacts produced, no GitHub Release published).
 
 ### 5.5 Target Verification & Publishing Matrix (Remaining Gates)
 
@@ -49,7 +49,7 @@ Phases 0–4 are implemented and pass offline workspace tests on Linux. Architec
 | **macOS (`x86_64` / `arm64`)** | Static rule validation + mock adapter tests | Live VM/host TCC/APFS runs + `codesign`/`notarytool` + Homebrew publish |
 | **Windows Native & WSL2** | Static rule validation + mock adapter tests | Live Win32 NTFS junction & WSL2 `/mnt/<drive>` runs + Authenticode + Winget/Choco/Scoop publish |
 | **Android (Termux / ADB / Shizuku)** | Mock `CommandRunner` + Termux path tests | Physical ADB device runs + binder IPC adapter for `ShizukuBridge` |
-| **Desktop GUI (`apps/sweeprs-gui`)** | `sweeprs-gui-core` offline tests pass; `cpui` binary compiles & launches on Windows | Live multi-DE tray smoke tests & NSIS/`.dmg`/`.deb`/`.AppImage` bundling on desktop/CI runners |
+| **Desktop GUI (`apps/sweeprs-gui`)** | `sweeprs-gui-core` offline tests pass; `cpui` binary compiles & launches on Windows; NSIS `.exe` / `.dmg` / `.AppImage` bundle successfully in a non-tag `release.yml` trial | Live multi-DE tray smoke tests + `.deb` bundling |
 | **Distro Repos & Scheduled Timers** | Starter manifests in [packaging/](../packaging/) (`winget`, `choco`, `scoop`, `systemd`, etc.) | Live AUR / Alpine / `.deb` / `.rpm` / Windows manager submissions + `launchd` & Task Scheduler templates |
 
 > **Honest Status Rule:** Starter `verification_notes` in `rules/**/*.toml` remain marked pending until live VM, container, or hardware runs succeed in CI or documented maintainer environments.
