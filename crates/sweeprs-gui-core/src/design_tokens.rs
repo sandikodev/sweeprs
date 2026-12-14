@@ -36,8 +36,11 @@ pub const TABLE_HEADER_H: f32 = 32.0;
 pub const BADGE_H: f32 = 20.0;
 
 /// 4px-based spacing ramp (Fluent 2 global spacing ramp values).
+pub const SPACE_2: f32 = 2.0;
 pub const SPACE_XS: f32 = 4.0;
+pub const SPACE_6: f32 = 6.0;
 pub const SPACE_SM: f32 = 8.0;
+pub const SPACE_10: f32 = 10.0;
 pub const SPACE_MD: f32 = 12.0;
 pub const SPACE_LG: f32 = 16.0;
 pub const SPACE_XL: f32 = 20.0;

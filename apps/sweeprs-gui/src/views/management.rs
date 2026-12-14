@@ -3,6 +3,7 @@
 use std::path::PathBuf;
 
 use cpui::{IconName, Style, Tone, Ui};
+use sweeprs_gui_core::design_tokens::{SPACE_2, SPACE_10, SPACE_LG, SPACE_MD, SPACE_SM, SPACE_XS};
 use sweeprs_gui_core::{GuiTab, MenuLayout, ThemeMode, format_bytes};
 
 use crate::state::{BannerTone, SettingsSubTab, SweeprsApp};
@@ -12,13 +13,13 @@ pub fn render_quarantine(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
     let entries = app.quarantine_entries.clone();
     let total_bytes: u64 = entries.iter().map(|e| e.bytes).fold(0, u64::saturating_add);
 
-    ui.column().fill().gap(12).children(|ui| {
+    ui.column().fill().gap(SPACE_MD).children(|ui| {
         ui.card().w_fill().children(|ui| {
-            ui.row().w_fill().items_center().gap(10).children(|ui| {
+            ui.row().w_fill().items_center().gap(SPACE_10).children(|ui| {
                 if let Some(mascot) = app.mascot_shield.as_ref().or(app.mascot.as_ref()) {
                     ui.image(mascot).size(44.0, 44.0);
                 }
-                ui.column().w_fill().gap(2).children(|ui| {
+                ui.column().w_fill().gap(SPACE_2).children(|ui| {
                     ui.heading(format!(
                         "Stored items ({} • {})",
                         entries.len(),
@@ -48,7 +49,7 @@ pub fn render_quarantine(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
 
         if entries.is_empty() {
             ui.card().fill().children(|ui| {
-                ui.container(Style::column().fill().items_center().gap(10))
+                ui.container(Style::column().fill().items_center().gap(SPACE_10))
                     .children(|ui| {
                         ui.spacer();
                         if let Some(mascot) = app.mascot_sleep.as_ref().or(app.mascot.as_ref()) {
@@ -66,12 +67,12 @@ pub fn render_quarantine(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
         }
 
         ui.scroll().fill().children(|ui| {
-            ui.column().w_fill().gap(8).children(|ui| {
+            ui.column().w_fill().gap(SPACE_SM).children(|ui| {
                 for entry in &entries {
                     ui.card().w_fill().children(|ui| {
-                        ui.row().w_fill().items_center().gap(10).children(|ui| {
-                            ui.column().w_fill().gap(2).children(|ui| {
-                                ui.row().gap(8).items_center().children(|ui| {
+                        ui.row().w_fill().items_center().gap(SPACE_10).children(|ui| {
+                            ui.column().w_fill().gap(SPACE_2).children(|ui| {
+                                ui.row().gap(SPACE_SM).items_center().children(|ui| {
                                     ui.text(&entry.entry_id).mono().font_bold();
                                     ui.badge(&entry.rule_id).tone(Tone::Accent);
                                     ui.badge(format_bytes(entry.bytes)).tone(Tone::Neutral);
@@ -116,10 +117,10 @@ pub fn render_virtual_targets(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
         return;
     };
 
-    ui.column().fill().gap(12).children(|ui| {
+    ui.column().fill().gap(SPACE_MD).children(|ui| {
         ui.card().w_fill().children(|ui| {
-            ui.row().w_fill().items_center().gap(10).children(|ui| {
-                ui.column().w_fill().gap(4).children(|ui| {
+            ui.row().w_fill().items_center().gap(SPACE_10).children(|ui| {
+                ui.column().w_fill().gap(SPACE_XS).children(|ui| {
                     ui.heading(format!("Now working in: {}", boot.target_spec));
                     ui.text(match boot.profile.boundary.as_str() {
                         "isolated_guest" => {
@@ -184,18 +185,18 @@ pub fn render_virtual_targets(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
         ui.card().fill().children(|ui| {
             ui.heading("Places sweeprs can work in");
             ui.scroll().fill().children(|ui| {
-                ui.column().w_fill().gap(8).children(|ui| {
+                ui.column().w_fill().gap(SPACE_SM).children(|ui| {
                     for target in &boot.available_targets {
                         let is_active = target.id == boot.target_spec;
                         ui.card().w_fill().children(|ui| {
-                            ui.row().w_fill().items_center().gap(10).children(|ui| {
+                            ui.row().w_fill().items_center().gap(SPACE_10).children(|ui| {
                                 ui.icon(if target.id == "host" {
                                     IconName::Monitor
                                 } else {
                                     IconName::Server
                                 });
-                                ui.column().w_fill().gap(2).children(|ui| {
-                                    ui.row().gap(8).items_center().children(|ui| {
+                                ui.column().w_fill().gap(SPACE_2).children(|ui| {
+                                    ui.row().gap(SPACE_SM).items_center().children(|ui| {
                                         ui.text(&target.label).font_bold();
                                         ui.badge(&target.runtime_family).tone(Tone::Neutral);
                                         let (cap_label, cap_tone) = match target.capability {
@@ -257,7 +258,7 @@ pub fn render_virtual_targets(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
 }
 
 pub fn render_settings(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
-    ui.column().fill().gap(12).children(|ui| {
+    ui.column().fill().gap(SPACE_MD).children(|ui| {
         let tabs = [
             (SettingsSubTab::General, "General"),
             (SettingsSubTab::Menu, "Menu"),
@@ -271,13 +272,13 @@ pub fn render_settings(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
 
         ui.scroll().fill().children(|ui| match app.settings_subtab {
             SettingsSubTab::General => {
-                ui.column().w_fill().gap(12).children(|ui| {
+                ui.column().w_fill().gap(SPACE_MD).children(|ui| {
                     ui.card().w_fill().children(|ui| {
                         ui.heading("Theme & Appearance");
                         ui.text("Matches OS dark/light mode automatically or overrides it globally.")
                             .text_sm()
                             .muted();
-                        ui.row().gap(16).children(|ui| {
+                        ui.row().gap(SPACE_LG).children(|ui| {
                             for (mode, label) in [
                                 (ThemeMode::Auto, "Auto (System)"),
                                 (ThemeMode::Light, "Light"),
@@ -362,7 +363,7 @@ pub fn render_settings(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
             SettingsSubTab::Menu => {
                 ui.card().w_fill().children(|ui| {
                     ui.heading("Menu Structure & Landing Page");
-                    ui.row().gap(16).children(|ui| {
+                    ui.row().gap(SPACE_LG).children(|ui| {
                         if ui
                             .radio(
                                 &mut app.prefs.menu_layout,
@@ -425,12 +426,12 @@ pub fn render_settings(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
                 });
             }
             SettingsSubTab::IncludesExclusions => {
-                ui.column().w_fill().gap(12).children(|ui| {
+                ui.column().w_fill().gap(SPACE_MD).children(|ui| {
                     ui.card().w_fill().children(|ui| {
                         ui.heading("Excluded Glob Patterns");
                         ui.text("Added to every rule's own exclude patterns during scans.")
                             .muted();
-                        ui.row().w_fill().gap(8).children(|ui| {
+                        ui.row().w_fill().gap(SPACE_SM).children(|ui| {
                             ui.text_input(&mut app.configure_exclude_input)
                                 .placeholder("*.lock | *.sqlite")
                                 .w_fill();
@@ -502,11 +503,11 @@ pub fn render_settings(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
             }
             SettingsSubTab::About => {
                 ui.card().w_fill().children(|ui| {
-                    ui.row().gap(16).items_center().children(|ui| {
+                    ui.row().gap(SPACE_LG).items_center().children(|ui| {
                         if let Some(mascot) = &app.mascot {
                             ui.image(mascot).size(96.0, 96.0);
                         }
-                        ui.column().w_fill().gap(4).children(|ui| {
+                        ui.column().w_fill().gap(SPACE_XS).children(|ui| {
                             ui.title("sweeprs v0.1.0");
                             ui.text("Open-source, safety-first CCleaner alternative built in pure Rust (`cpui`).")
                                 .muted();
