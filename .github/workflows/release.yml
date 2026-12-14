@@ -219,6 +219,52 @@ jobs:
           ARCH=x86_64 ./squashfs-root/AppRun AppDir "dist/sweeprs-gui-${{ steps.meta.outputs.tag }}-${{ matrix.target }}.AppImage"
           rm -rf AppDir squashfs-root
 
+      - name: Package Linux .deb (CLI + TUI)
+        if: matrix.target == 'x86_64-unknown-linux-gnu'
+        shell: bash
+        run: |
+          set -euo pipefail
+          BIN_DIR="target/${{ matrix.target }}/release"
+          # Fail fast like the NSIS lesson: a missing copy must never be swallowed.
+          for bin in sweeprs sweeprs-tui; do
+            if [[ ! -f "${BIN_DIR}/${bin}" ]]; then
+              echo "::error::Missing release binary: ${BIN_DIR}/${bin}"
+              exit 1
+            fi
+          done
+          VERSION="${{ steps.meta.outputs.tag }}"
+          VERSION="${VERSION#v}"
+          if ! [[ "${VERSION}" =~ ^[0-9][A-Za-z0-9.~-]*$ ]]; then
+            echo "::error::Tag does not reduce to a valid Debian version: ${VERSION}"
+            exit 1
+          fi
+          STAGE="deb-root"
+          rm -rf "${STAGE}"
+          mkdir -p "${STAGE}/usr/bin" "${STAGE}/usr/share/doc/sweeprs" "${STAGE}/DEBIAN"
+          cp "${BIN_DIR}/sweeprs" "${STAGE}/usr/bin/"
+          cp "${BIN_DIR}/sweeprs-tui" "${STAGE}/usr/bin/"
+          cp README.md CATALOG.md LICENSE-MIT LICENSE-APACHE "${STAGE}/usr/share/doc/sweeprs/"
+          INSTALLED_SIZE="$(du -sk --exclude=DEBIAN "${STAGE}" | cut -f1)"
+          cat > "${STAGE}/DEBIAN/control" <<EOF
+          Package: sweeprs
+          Version: ${VERSION}
+          Section: utils
+          Priority: optional
+          Architecture: amd64
+          Maintainer: sandikodev
+          Depends: libc6 (>= 2.39)
+          Installed-Size: ${INSTALLED_SIZE}
+          Homepage: https://github.com/sandikodev/sweeprs
+          Description: Safe disk hygiene for laptops and desktops
+           sweeprs finds temporary files, browser caches, developer-tool caches,
+           duplicates, and other reclaimable space, then cleans up safely:
+           items are stored first so they can be restored, and nothing is
+           changed without an explicit, verified plan.
+          EOF
+          dpkg-deb --root-owner-group --build "${STAGE}" "dist/sweeprs_${VERSION}_amd64.deb"
+          dpkg-deb --info "dist/sweeprs_${VERSION}_amd64.deb"
+          rm -rf "${STAGE}"
+
       - name: Package Windows GUI installer (NSIS)
         if: matrix.build_gui && matrix.archive == 'zip'
         shell: pwsh
@@ -244,7 +290,9 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: release-${{ matrix.target }}
-          path: dist/sweeprs-*.*
+          path: |
+            dist/sweeprs-*.*
+            dist/sweeprs_*.deb
           if-no-files-found: error
           retention-days: 5
 
@@ -279,7 +327,7 @@ jobs:
         shell: bash
         run: |
           cd dist
-          LC_ALL=C find . -maxdepth 1 -type f -name "sweeprs-*" -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS.txt
+          LC_ALL=C find . -maxdepth 1 -type f \( -name "sweeprs-*" -o -name "sweeprs_*.deb" \) -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS.txt
           cat SHA256SUMS.txt
           sha256sum -c SHA256SUMS.txt
 
@@ -300,5 +348,6 @@ jobs:
             dist/sweeprs-*.zip
             dist/sweeprs-*.dmg
             dist/*.AppImage
+            dist/sweeprs_*.deb
             dist/sweeprs-setup-*.exe
             dist/SHA256SUMS.txt
