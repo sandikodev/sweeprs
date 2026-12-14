@@ -1,9 +1,9 @@
 //! CCleaner v7-authentic `Custom Clean` view:
 //! - 3 sub-tabs (`Junk`, `Browser`, `Advisories`)
 //! - Left accordion category tree with tri-state checkboxes + `Select all` / `Reset`
-//! - Right live-recalculating `Your scan results` sortable table + expandable paths
-//! - Right-side `Configure` sheet (Trusted Cookie Sites, Files to Clean/Ignore, 24h guard)
-//! - Sticky footer (`X (Y items) to clean`, `Scan now`, `Clean and fix`)
+//! - Right `Your scan results` table with sortable/expandable rows
+//! - Right-side `Configure` sheet (Cookies, Include, Ignore, Age, Advanced)
+//! - Sticky footer (`X selected`, `Check now`/`Check again`, `Clean up safely (stored first)`, `Erase permanently…`)
 
 use cpui::{Align, IconName, Side, Style, TableColumn, Tone, Ui};
 use sweeprs_core::{ExecutionMode, RiskTier};

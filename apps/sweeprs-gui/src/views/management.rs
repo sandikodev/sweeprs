@@ -1,4 +1,4 @@
-//! Management views: `Quarantine Undo`, `Virtual Targets`, and CCleaner v7's 7-tab `Settings`.
+//! Management views: `Quarantine`, `Virtual Targets`, and CCleaner v7's 7-tab `Settings`.
 
 use std::path::PathBuf;
 
