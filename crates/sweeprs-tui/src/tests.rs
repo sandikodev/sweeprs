@@ -10,6 +10,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
 use sweeprs_core::{
     BoundaryPosture, CleanupFilter, OutcomeStatus, PrivilegeLevel, QuarantineManager,
     RuleDefinition, TargetKind,
@@ -33,6 +34,35 @@ impl PlatformAdapter for MockPlatform {
         rule: &RuleDefinition,
         _include_hidden: bool,
     ) -> Result<Vec<PathBuf>> {
+        Ok(self
+            .resolved
+            .get(&rule.id)
+            .cloned()
+            .unwrap_or_else(|| rule.paths.iter().map(PathBuf::from).collect()))
+    }
+}
+
+struct RecordingPlatform {
+    profile: TargetProfile,
+    resolved: HashMap<String, Vec<PathBuf>>,
+    seen_include_hidden: Arc<Mutex<Vec<bool>>>,
+}
+
+impl PlatformAdapter for RecordingPlatform {
+    fn detect_profile(&self) -> Result<TargetProfile> {
+        Ok(self.profile.clone())
+    }
+
+    fn resolve_paths(
+        &self,
+        _profile: &TargetProfile,
+        rule: &RuleDefinition,
+        include_hidden: bool,
+    ) -> Result<Vec<PathBuf>> {
+        self.seen_include_hidden
+            .lock()
+            .unwrap()
+            .push(include_hidden);
         Ok(self
             .resolved
             .get(&rule.id)
@@ -488,4 +518,107 @@ fn tui_event_consumer_handles_disk_analysis_completed() {
     assert_eq!(snapshot.event_log[0], snapshot.status_message);
     let frame = snapshot.render_frame();
     assert!(frame.contains("2.00 KiB"));
+}
+
+#[test]
+fn apply_without_plan_reports_explicit_error() {
+    let root = temp_workspace("apply-no-plan");
+    let quarantine = QuarantineManager::new(root.join(".quarantine")).unwrap();
+    let engine = DefaultCleanerEngine::new(
+        MockPlatform {
+            profile: sample_profile(&root),
+            resolved: HashMap::new(),
+        },
+        MockRules { rules: Vec::new() },
+        quarantine,
+    );
+    let host = TuiHost::new(engine);
+
+    assert_eq!(host.handle_command("a"), CommandAction::Redraw);
+    let snapshot = host.snapshot();
+    assert!(
+        snapshot.status_message.contains("no ExecutionPlan loaded"),
+        "status: {}",
+        snapshot.status_message
+    );
+    assert!(matches!(snapshot.phase, TuiPhase::Error(_)));
+    assert_eq!(
+        snapshot.event_log.last().map(String::as_str),
+        Some(format!("Error: {}", snapshot.status_message).as_str())
+    );
+
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn rescan_reuses_last_scan_request_include_hidden() {
+    let root = temp_workspace("rescan-request");
+    let cache_dir = root.join(".cache").join("tool");
+    fs::create_dir_all(&cache_dir).unwrap();
+    fs::write(cache_dir.join("data.bin"), b"abcdef").unwrap();
+
+    let rule = RuleDefinition {
+        id: "common.test.rescan".to_string(),
+        title: "Rescan Test Cache".to_string(),
+        description: "Synthetic cache rule for rescan request reuse test.".to_string(),
+        target_ids: vec!["linux".to_string()],
+        family_tags: Vec::new(),
+        abi_allowlist: Vec::new(),
+        requires_privilege: PrivilegeLevel::User,
+        sandbox_compatible: true,
+        risk_tier: RiskTier::Safe,
+        target_kind: TargetKind::Cache,
+        paths: vec![cache_dir.to_string_lossy().into_owned()],
+        exclude_globs: vec!["*.lock".to_string()],
+        min_age_hours: None,
+        reversible: true,
+        advisory_only: false,
+        maintainers: vec!["sweeprs-test".to_string()],
+        verification_notes: "Synthetic directory created in TUI unit test.".to_string(),
+    };
+    let mut resolved = HashMap::new();
+    resolved.insert(rule.id.clone(), vec![cache_dir.clone()]);
+    let seen_include_hidden = Arc::new(Mutex::new(Vec::new()));
+    let quarantine = QuarantineManager::new(root.join(".quarantine")).unwrap();
+    let engine = DefaultCleanerEngine::new(
+        RecordingPlatform {
+            profile: sample_profile(&root),
+            resolved,
+            seen_include_hidden: Arc::clone(&seen_include_hidden),
+        },
+        MockRules { rules: vec![rule] },
+        quarantine,
+    );
+    let host = TuiHost::new(engine);
+
+    host.scan(&ScanRequest {
+        include_hidden: true,
+        ..ScanRequest::default()
+    })
+    .unwrap();
+    assert_eq!(host.handle_command("r"), CommandAction::Redraw);
+    assert_eq!(host.snapshot().candidates.len(), 1);
+
+    let seen = seen_include_hidden.lock().unwrap();
+    assert!(seen.len() >= 2, "seen include_hidden flags: {seen:?}");
+    assert!(
+        seen.iter().all(|flag| *flag),
+        "rescan must reuse include_hidden=true, seen: {seen:?}"
+    );
+
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn footers_advertise_target_and_optional_quarantine_ids() {
+    let vm = TuiViewModel::new();
+    let plain = PlainTextRenderer::new().render(&vm);
+    assert!(plain.contains("restore [id] purge [id]"));
+    assert!(plain.contains("help target q=quit"));
+
+    let ansi = AnsiRenderer::new().render(&vm);
+    assert!(ansi.contains("\x1b[1mrestore [id]\x1b[0m"));
+    assert!(ansi.contains("\x1b[1mpurge [id]\x1b[0m"));
+    assert!(ansi.contains("\x1b[1mtarget\x1b[0m"));
+    assert!(ansi.contains("\x1b[1mq\x1b[0m=quit"));
 }

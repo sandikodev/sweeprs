@@ -48,6 +48,7 @@ pub struct TuiHost<P, R> {
     engine: DefaultCleanerEngine<P, R>,
     consumer: TuiEventConsumer,
     model: Arc<Mutex<TuiViewModel>>,
+    last_scan_request: Mutex<ScanRequest>,
 }
 
 impl<P: PlatformAdapter, R: RuleProvider> TuiHost<P, R> {
@@ -58,6 +59,7 @@ impl<P: PlatformAdapter, R: RuleProvider> TuiHost<P, R> {
             engine,
             consumer,
             model,
+            last_scan_request: Mutex::new(ScanRequest::default()),
         }
     }
 
@@ -80,6 +82,11 @@ impl<P: PlatformAdapter, R: RuleProvider> TuiHost<P, R> {
 
     /// Runs an analyze-only scan through `CleanerEngine::scan`, streaming events into [`TuiViewModel`].
     pub fn scan(&self, request: &ScanRequest) -> Result<ExecutionPlan> {
+        // Remember the request so rescan repeats it exactly (e.g. a configured
+        // `include_hidden` from the initial scan) instead of falling back to defaults.
+        if let Ok(mut slot) = self.last_scan_request.lock() {
+            *slot = request.clone();
+        }
         match self.engine.scan(request, &self.consumer) {
             Ok(plan) => {
                 if let Ok(mut guard) = self.model.lock() {
@@ -142,9 +149,15 @@ impl<P: PlatformAdapter, R: RuleProvider> TuiHost<P, R> {
     pub fn apply_current_plan(&self, mode: ExecutionMode) -> Result<ExecutionReport> {
         let plan = {
             let guard = self.model.lock().expect("TuiViewModel mutex poisoned");
-            guard.plan.clone().ok_or_else(|| {
-                CoreError::InvalidArgument("no ExecutionPlan loaded in TuiViewModel".to_string())
-            })?
+            guard.plan.clone()
+        };
+        let Some(plan) = plan else {
+            let err =
+                CoreError::InvalidArgument("no ExecutionPlan loaded in TuiViewModel".to_string());
+            if let Ok(mut guard) = self.model.lock() {
+                guard.set_error(err.to_string());
+            }
+            return Err(err);
         };
         let expected_digest = plan.plan_digest.clone();
         let req = ApplyRequest {
@@ -272,7 +285,12 @@ impl<P: PlatformAdapter, R: RuleProvider> TuiHost<P, R> {
                 CommandAction::Redraw
             }
             Ok(TuiCommand::Rescan) => {
-                let _ = self.scan(&ScanRequest::default());
+                let request = self
+                    .last_scan_request
+                    .lock()
+                    .map(|guard| guard.clone())
+                    .unwrap_or_default();
+                let _ = self.scan(&request);
                 let _ = self.refresh_quarantine();
                 CommandAction::Redraw
             }

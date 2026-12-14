@@ -292,7 +292,7 @@ fn render_footer(view: &TuiViewModel, mode: RenderMode, buf: &mut String) {
         RenderMode::Plain => {
             let _ = writeln!(
                 buf,
-                "Commands (+Enter): n|j=next p|k=prev 1-5=panel tab=next r=rescan a=apply restore purge profile analyze help q=quit"
+                "Commands (+Enter): n|j=next p|k=prev 1-5=panel tab=next r=rescan a=apply restore [id] purge [id] profile analyze help target q=quit"
             );
         }
         RenderMode::Ansi => {
@@ -312,7 +312,7 @@ fn render_footer(view: &TuiViewModel, mode: RenderMode, buf: &mut String) {
             );
             let _ = writeln!(
                 buf,
-                "Commands (+Enter): \x1b[1mn\x1b[0m|\x1b[1mj\x1b[0m=next \x1b[1mp\x1b[0m|\x1b[1mk\x1b[0m=prev \x1b[1m1-5\x1b[0m=panel \x1b[1mtab\x1b[0m=next \x1b[1mr\x1b[0m=rescan \x1b[1ma\x1b[0m=apply \x1b[1mrestore\x1b[0m \x1b[1mpurge\x1b[0m \x1b[1mprofile\x1b[0m \x1b[1manalyze\x1b[0m \x1b[1mhelp\x1b[0m \x1b[1mq\x1b[0m=quit"
+                "Commands (+Enter): \x1b[1mn\x1b[0m|\x1b[1mj\x1b[0m=next \x1b[1mp\x1b[0m|\x1b[1mk\x1b[0m=prev \x1b[1m1-5\x1b[0m=panel \x1b[1mtab\x1b[0m=next \x1b[1mr\x1b[0m=rescan \x1b[1ma\x1b[0m=apply \x1b[1mrestore [id]\x1b[0m \x1b[1mpurge [id]\x1b[0m \x1b[1mprofile\x1b[0m \x1b[1manalyze\x1b[0m \x1b[1mhelp\x1b[0m \x1b[1mtarget\x1b[0m \x1b[1mq\x1b[0m=quit"
             );
         }
     }
