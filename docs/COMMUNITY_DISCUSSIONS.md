@@ -26,6 +26,7 @@ A common failure mode in multi-frontend systems tools is chasing **mechanical 1:
 
 ### RFC-001: Strategic Direction of `sweeprs-tui`
 
+- **Status:** **Decided & implemented** — see [ADR 0004](adr/0004-tui-line-buffered-console.md): Option B strengthened with Option A's valuable workflows (honest line-buffered console, Quarantine panel with restore/purge, `target <spec>` switching, zero new dependencies).
 - **Current State:** [`crates/sweeprs-tui`](../crates/sweeprs-tui/src/lib.rs) provides `TuiViewModel`, `TuiHost`, `PlainTextRenderer`, and a pure-Rust VT100 `AnsiRenderer`. Currently it parses line-buffered commands (`stdin.read_line` + Enter) despite rendering keybinding-style hints (`[n]`, `[1-4]`, `[tab]`), and covers `profile`, `analyze`, `rescan`, and `apply` (Quarantine), without interactive Quarantine list/restore or Target switching.
 - **Core Tension:** Half-interactive TUI tooling incurs maintenance and test overhead without delivering the speed of a true keyboard console or the scriptability of a CLI.
 - **Options on the Table:**
