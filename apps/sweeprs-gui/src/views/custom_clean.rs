@@ -9,50 +9,55 @@
 
 use cpui::{Align, IconName, Side, Style, TableColumn, Tone, Ui};
 use sweeprs_core::{ExecutionMode, RiskTier};
+use sweeprs_gui_core::design_tokens::{SPACE_2, SPACE_6, SPACE_10, SPACE_MD, SPACE_SM, SPACE_XS};
 use sweeprs_gui_core::{GuiTab, format_bytes};
 use sweeprs_rules::{CatalogDomain, CatalogMode, CatalogRuleEntry};
 
 use crate::state::{ConfigureTab, CustomCleanSubTab, SettingsSubTab, SweeprsApp};
 
 pub fn render(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
-    ui.column().fill().gap(10).children(|ui| {
+    ui.column().fill().gap(SPACE_10).children(|ui| {
         // Header strip: 3-tab selector + Configure button
-        ui.row().w_fill().items_center().gap(12).children(|ui| {
-            let tabs = [
-                (CustomCleanSubTab::Junk, "Junk"),
-                (CustomCleanSubTab::Browser, "Browser"),
-                (CustomCleanSubTab::Advisories, "Advisories"),
-            ];
-            ui.tabs(&mut app.custom_subtab, &tabs).line();
-            ui.spacer();
-            let risks = [
-                (RiskTier::Safe, "Risk: Safe"),
-                (RiskTier::Moderate, "Risk: Moderate"),
-                (RiskTier::Caution, "Risk: Caution"),
-                (RiskTier::Destructive, "Risk: Destructive"),
-            ];
-            ui.select(&mut app.risk_ceiling, &risks).w(145.0);
-            // Single editor for `compatible_rules_only`: this header is where the
-            // rule-tree filter it drives lives; do not add a second editor in Settings.
-            if ui
-                .checkbox(
-                    &mut app.prefs.compatible_rules_only,
-                    "Compatible rules only",
-                )
-                .changed()
-            {
-                app.save_preferences();
-            }
-            ui.checkbox(&mut app.include_hidden, "Hidden files");
-            if ui
-                .button("Configure")
-                .icon(IconName::Settings)
-                .outline()
-                .clicked()
-            {
-                ui.open_dialog("configure_clean");
-            }
-        });
+        ui.row()
+            .w_fill()
+            .items_center()
+            .gap(SPACE_MD)
+            .children(|ui| {
+                let tabs = [
+                    (CustomCleanSubTab::Junk, "Junk"),
+                    (CustomCleanSubTab::Browser, "Browser"),
+                    (CustomCleanSubTab::Advisories, "Advisories"),
+                ];
+                ui.tabs(&mut app.custom_subtab, &tabs).line();
+                ui.spacer();
+                let risks = [
+                    (RiskTier::Safe, "Risk: Safe"),
+                    (RiskTier::Moderate, "Risk: Moderate"),
+                    (RiskTier::Caution, "Risk: Caution"),
+                    (RiskTier::Destructive, "Risk: Destructive"),
+                ];
+                ui.select(&mut app.risk_ceiling, &risks).w(145.0);
+                // Single editor for `compatible_rules_only`: this header is where the
+                // rule-tree filter it drives lives; do not add a second editor in Settings.
+                if ui
+                    .checkbox(
+                        &mut app.prefs.compatible_rules_only,
+                        "Compatible rules only",
+                    )
+                    .changed()
+                {
+                    app.save_preferences();
+                }
+                ui.checkbox(&mut app.include_hidden, "Hidden files");
+                if ui
+                    .button("Configure")
+                    .icon(IconName::Settings)
+                    .outline()
+                    .clicked()
+                {
+                    ui.open_dialog("configure_clean");
+                }
+            });
 
         // Main Split: Left Tree (360px) | Right Scan Results
         ui.row().fill().gap(14).children(|ui| {
@@ -76,7 +81,7 @@ fn render_left_rule_tree(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
     let subtab = app.custom_subtab;
     let compatible_only = app.prefs.compatible_rules_only;
 
-    ui.container(Style::column().w(360.0).h_fill().gap(8))
+    ui.container(Style::column().w(360.0).h_fill().gap(SPACE_SM))
         .children(|ui| {
             // Collect visible rules across active subtab
             let mut visible_ids = Vec::new();
@@ -110,40 +115,44 @@ fn render_left_rule_tree(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
             let mut all_checked = !visible_ids.is_empty() && checked_visible == visible_ids.len();
             let some_checked = checked_visible > 0 && !all_checked;
 
-            ui.row().w_fill().items_center().gap(8).children(|ui| {
-                if ui
-                    .checkbox(&mut all_checked, "Select all")
-                    .indeterminate(some_checked)
-                    .changed()
-                {
-                    if all_checked {
-                        for id in &visible_ids {
-                            app.selected_rule_ids.insert(id.clone());
-                        }
-                    } else {
-                        for id in &visible_ids {
-                            app.selected_rule_ids.remove(id);
+            ui.row()
+                .w_fill()
+                .items_center()
+                .gap(SPACE_SM)
+                .children(|ui| {
+                    if ui
+                        .checkbox(&mut all_checked, "Select all")
+                        .indeterminate(some_checked)
+                        .changed()
+                    {
+                        if all_checked {
+                            for id in &visible_ids {
+                                app.selected_rule_ids.insert(id.clone());
+                            }
+                        } else {
+                            for id in &visible_ids {
+                                app.selected_rule_ids.remove(id);
+                            }
                         }
                     }
-                }
-                ui.spacer();
-                // Ghost text action in the panel header row; small keeps
-                // it aligned with the "Select all" label (ADR 0008 exception).
-                if ui
-                    .button("Defaults")
-                    .icon(IconName::Refresh)
-                    .ghost()
-                    .small()
-                    .tooltip("Reset selection to safe default rules")
-                    .clicked()
-                {
-                    app.select_default_safe_rules();
-                }
-            });
+                    ui.spacer();
+                    // Ghost text action in the panel header row; small keeps
+                    // it aligned with the "Select all" label (ADR 0008 exception).
+                    if ui
+                        .button("Defaults")
+                        .icon(IconName::Refresh)
+                        .ghost()
+                        .small()
+                        .tooltip("Reset selection to safe default rules")
+                        .clicked()
+                    {
+                        app.select_default_safe_rules();
+                    }
+                });
 
             // Scrollable Accordion tree
             ui.scroll().fill().children(|ui| {
-                ui.column().w_fill().gap(6).children(|ui| {
+                ui.column().w_fill().gap(SPACE_6).children(|ui| {
                     if groups.is_empty() {
                         ui.card().w_fill().children(|ui| {
                             ui.text("No rules match this tab/target filter.")
@@ -160,32 +169,36 @@ fn render_left_rule_tree(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
                         let grp_some = checked_in_group > 0 && !grp_all;
 
                         ui.card().w_fill().children(|ui| {
-                            ui.row().w_fill().items_center().gap(8).children(|ui| {
-                                if ui
-                                    .checkbox(&mut grp_all, group_title)
-                                    .indeterminate(grp_some)
-                                    .changed()
-                                {
-                                    for r in rules {
-                                        if grp_all {
-                                            app.selected_rule_ids.insert(r.id.clone());
-                                        } else {
-                                            app.selected_rule_ids.remove(&r.id);
+                            ui.row()
+                                .w_fill()
+                                .items_center()
+                                .gap(SPACE_SM)
+                                .children(|ui| {
+                                    if ui
+                                        .checkbox(&mut grp_all, group_title)
+                                        .indeterminate(grp_some)
+                                        .changed()
+                                    {
+                                        for r in rules {
+                                            if grp_all {
+                                                app.selected_rule_ids.insert(r.id.clone());
+                                            } else {
+                                                app.selected_rule_ids.remove(&r.id);
+                                            }
                                         }
                                     }
-                                }
-                                ui.spacer();
-                                ui.badge(format!("{checked_in_group}/{}", rules.len()));
-                            });
+                                    ui.spacer();
+                                    ui.badge(format!("{checked_in_group}/{}", rules.len()));
+                                });
 
                             ui.collapsible(format!("Rules ({})", rules.len()))
                                 .default_open(groups.len() <= 2)
                                 .children(|ui| {
-                                    ui.column().w_fill().gap(4).children(|ui| {
+                                    ui.column().w_fill().gap(SPACE_XS).children(|ui| {
                                         for rule in rules {
                                             let mut checked =
                                                 app.selected_rule_ids.contains(&rule.id);
-                                            ui.row().w_fill().items_center().gap(6).children(
+                                            ui.row().w_fill().items_center().gap(SPACE_6).children(
                                                 |ui| {
                                                     if ui
                                                         .checkbox(&mut checked, &rule.title)
@@ -219,7 +232,7 @@ fn render_left_rule_tree(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
 fn render_right_results_panel(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
     ui.card().fill().children(|ui| {
         if app.custom_plan.is_none() {
-            ui.container(Style::column().fill().items_center().gap(12))
+            ui.container(Style::column().fill().items_center().gap(SPACE_MD))
                 .children(|ui| {
                     ui.spacer();
                     ui.icon(IconName::Trash);
@@ -245,7 +258,7 @@ fn render_right_results_panel(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
             .map(|p| p.skipped_rules.clone())
             .unwrap_or_default();
 
-        ui.column().fill().gap(10).children(|ui| {
+        ui.column().fill().gap(SPACE_10).children(|ui| {
             ui.row().w_fill().items_center().children(|ui| {
                 ui.heading(format!(
                     "Your scan results ({total_items} items • {})",
@@ -268,7 +281,7 @@ fn render_right_results_panel(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
 
             if app.show_custom_skipped && !skipped_rules.is_empty() {
                 ui.scroll().h(85.0).w_fill().children(|ui| {
-                    ui.column().w_fill().gap(2).children(|ui| {
+                    ui.column().w_fill().gap(SPACE_2).children(|ui| {
                         for sk in &skipped_rules {
                             ui.text(format!("• {}: {}", sk.rule_id, sk.reason))
                                 .mono()
@@ -337,7 +350,7 @@ fn render_right_results_panel(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
             // Expandable file path drill-down (CCleaner double-click detail pattern)
             if !app.expanded_groups.is_empty() {
                 ui.scroll().h(130.0).w_fill().children(|ui| {
-                    ui.column().w_fill().gap(4).children(|ui| {
+                    ui.column().w_fill().gap(SPACE_XS).children(|ui| {
                         for grp in &summaries {
                             if !app.expanded_groups.contains(&grp.group_name) {
                                 continue;
@@ -380,52 +393,56 @@ fn render_footer_bar(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
         .is_some_and(|b| b.effective_policy.allow_permanent_delete);
 
     ui.card().w_fill().children(|ui| {
-        ui.row().w_fill().items_center().gap(10).children(|ui| {
-            ui.text(format!("{} selected", app.selected_rule_ids.len()))
-                .font_bold();
-            if app.custom_plan.is_some() {
-                ui.text(format!(
-                    "• {} ({total_items} items) to clean",
-                    format_bytes(total_bytes)
-                ))
-                .muted();
-            }
-            if has_hidden {
-                ui.text("Selection changed - check again before cleaning.")
+        ui.row()
+            .w_fill()
+            .items_center()
+            .gap(SPACE_10)
+            .children(|ui| {
+                ui.text(format!("{} selected", app.selected_rule_ids.len()))
+                    .font_bold();
+                if app.custom_plan.is_some() {
+                    ui.text(format!(
+                        "• {} ({total_items} items) to clean",
+                        format_bytes(total_bytes)
+                    ))
                     .muted();
-            }
-            ui.spacer();
-            if ui
-                .button(if app.custom_plan.is_some() {
-                    "Check again"
-                } else {
-                    "Check now"
-                })
-                .icon(IconName::Search)
-                .outline()
-                .disabled(app.selected_rule_ids.is_empty())
-                .clicked()
-            {
-                app.start_custom_clean_scan();
-            }
-            if ui
-                .button("Clean up safely (stored first)")
-                .icon(IconName::Shield)
-                .primary()
-                .disabled(!has_reclaimable || has_hidden)
-                .clicked()
-            {
-                app.execute_custom_plan(ExecutionMode::Quarantine);
-            }
-            if ui
-                .button("Erase permanently…")
-                .danger()
-                .disabled(!has_reclaimable || !allow_perm || has_hidden)
-                .clicked()
-            {
-                ui.open_dialog("perm_delete");
-            }
-        });
+                }
+                if has_hidden {
+                    ui.text("Selection changed - check again before cleaning.")
+                        .muted();
+                }
+                ui.spacer();
+                if ui
+                    .button(if app.custom_plan.is_some() {
+                        "Check again"
+                    } else {
+                        "Check now"
+                    })
+                    .icon(IconName::Search)
+                    .outline()
+                    .disabled(app.selected_rule_ids.is_empty())
+                    .clicked()
+                {
+                    app.start_custom_clean_scan();
+                }
+                if ui
+                    .button("Clean up safely (stored first)")
+                    .icon(IconName::Shield)
+                    .primary()
+                    .disabled(!has_reclaimable || has_hidden)
+                    .clicked()
+                {
+                    app.execute_custom_plan(ExecutionMode::Quarantine);
+                }
+                if ui
+                    .button("Erase permanently…")
+                    .danger()
+                    .disabled(!has_reclaimable || !allow_perm || has_hidden)
+                    .clicked()
+                {
+                    ui.open_dialog("perm_delete");
+                }
+            });
     });
 }
 
@@ -443,7 +460,7 @@ fn render_configure_sheet(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
 
             ui.scroll().fill().children(|ui| match app.configure_tab {
                 ConfigureTab::FilesToClean => {
-                    ui.column().w_fill().gap(10).children(|ui| {
+                    ui.column().w_fill().gap(SPACE_10).children(|ui| {
                         ui.text("Exclude patterns are managed centrally in Settings -> Include / Exclude to avoid duplicate rules.")
                             .muted();
                         ui.text(format!(
@@ -459,7 +476,7 @@ fn render_configure_sheet(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
                     });
                 }
                 ConfigureTab::DeletingFiles => {
-                    ui.column().w_fill().gap(8).children(|ui| {
+                    ui.column().w_fill().gap(SPACE_SM).children(|ui| {
                         ui.text("Minimum age guard (hours) before cleaning temp files:")
                             .font_bold();
                         let mut hours = app.prefs.min_age_hours_temp as u32;
@@ -473,7 +490,7 @@ fn render_configure_sheet(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
                     });
                 }
                 ConfigureTab::Advanced => {
-                    ui.column().w_fill().gap(8).children(|ui| {
+                    ui.column().w_fill().gap(SPACE_SM).children(|ui| {
                         if ui
                             .checkbox(
                                 &mut app.prefs.skip_browser_prompt,
