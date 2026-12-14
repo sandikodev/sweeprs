@@ -184,6 +184,48 @@ jobs:
             Remove-Item -Recurse -Force $guiStage
           }
 
+      - name: Package macOS GUI disk image (.dmg)
+        if: matrix.build_gui && runner.os == 'macOS'
+        shell: bash
+        run: |
+          mkdir -p dist/dmg-stage
+          cp "target/${{ matrix.target }}/release/sweeprs-gui${{ matrix.ext }}" dist/dmg-stage/
+          cp README.md LICENSE-MIT LICENSE-APACHE dist/dmg-stage/
+          hdiutil create -volname sweeprs -srcfolder dist/dmg-stage -ov -format UDZO "dist/sweeprs-gui-${{ steps.meta.outputs.tag }}-${{ matrix.target }}.dmg"
+          rm -rf dist/dmg-stage
+
+      - name: Package Linux GUI AppImage
+        if: matrix.build_gui && matrix.target == 'x86_64-unknown-linux-gnu'
+        shell: bash
+        run: |
+          curl -fsSL -o /tmp/appimagetool-x86_64.AppImage https://github.com/AppImage/AppImageKit/releases/download/continuous/appimagetool-x86_64.AppImage
+          chmod +x /tmp/appimagetool-x86_64.AppImage
+          mkdir -p AppDir/usr/bin
+          cp "target/${{ matrix.target }}/release/sweeprs-gui${{ matrix.ext }}" AppDir/usr/bin/
+          cp apps/sweeprs-gui/assets/sweepy-icon.png AppDir/sweeprs-gui.png
+          cat > AppDir/sweeprs-gui.desktop <<'EOF'
+          [Desktop Entry]
+          Type=Application
+          Name=sweeprs
+          GenericName=Safe Disk Hygiene
+          Comment=Policy-gated system cleaner (quarantine by default)
+          Exec=sweeprs-gui
+          Icon=sweeprs-gui
+          Categories=Utility;System;
+          StartupNotify=false
+          EOF
+          /tmp/appimagetool-x86_64.AppImage --appimage-extract >/dev/null
+          ARCH=x86_64 ./squashfs-root/AppRun AppDir "dist/sweeprs-gui-${{ steps.meta.outputs.tag }}-${{ matrix.target }}.AppImage"
+          rm -rf AppDir squashfs-root
+
+      - name: Package Windows GUI installer (NSIS)
+        if: matrix.build_gui && matrix.archive == 'zip'
+        shell: pwsh
+        run: |
+          choco install nsis -y --no-progress
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          & "${env:ProgramFiles(x86)}\NSIS\makensis.exe" "/DVERSION=${{ steps.meta.outputs.tag }}" "/DTARGET=${{ matrix.target }}" "apps/sweeprs-gui/packaging/sweeprs-setup.nsi"
+
       - name: Upload target archive
         uses: actions/upload-artifact@v7
         with:
@@ -223,7 +265,7 @@ jobs:
         shell: bash
         run: |
           cd dist
-          LC_ALL=C ls -1 sweeprs-*.tar.gz sweeprs-*.zip | sort | xargs sha256sum > SHA256SUMS.txt
+          LC_ALL=C find . -maxdepth 1 -type f -name "sweeprs-*" -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS.txt
           cat SHA256SUMS.txt
           sha256sum -c SHA256SUMS.txt
 
@@ -242,4 +284,7 @@ jobs:
           files: |
             dist/sweeprs-*.tar.gz
             dist/sweeprs-*.zip
+            dist/sweeprs-*.dmg
+            dist/*.AppImage
+            dist/sweeprs-setup-*.exe
             dist/SHA256SUMS.txt

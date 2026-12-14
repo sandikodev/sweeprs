@@ -1,0 +1,31 @@
+<#
+.SYNOPSIS
+    STARTER TEMPLATE — Registers a daily Windows Task Scheduler job that prunes
+    expired sweeprs quarantine entries (parity with packaging/systemd and
+    packaging/launchd templates).
+.EXAMPLE
+    powershell -ExecutionPolicy Bypass -File .\Register-SweeprsPruneTask.ps1.example
+#>
+param(
+    [string]$SweeprsPath = (Join-Path $env:LOCALAPPDATA "Programs\sweeprs\bin\sweeprs.exe"),
+    [int]$MaxAgeDays = 14,
+    [string]$At = "03:15"
+)
+
+$ErrorActionPreference = "Stop"
+
+if (-not (Test-Path $SweeprsPath)) {
+    throw "sweeprs executable not found at: $SweeprsPath (install sweeprs first or pass -SweeprsPath)"
+}
+
+$action  = New-ScheduledTaskAction -Execute $SweeprsPath `
+    -Argument "--output json quarantine prune --max-age-days $MaxAgeDays"
+$trigger = New-ScheduledTaskTrigger -Daily -At $At
+$settings = New-ScheduledTaskSettingsSet -Priority 7 -MultipleInstances IgnoreNew
+
+Register-ScheduledTask `
+    -TaskName "sweeprs-prune" `
+    -Description "Prune expired sweeprs quarantine entries older than $MaxAgeDays day(s)" `
+    -Action $action -Trigger $trigger -Settings $settings -Force | Out-Null
+
+Write-Host "Registered daily task 'sweeprs-prune' at $At -> $SweeprsPath"

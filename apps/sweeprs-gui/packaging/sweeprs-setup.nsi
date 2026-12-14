@@ -3,8 +3,16 @@
 
 !include "MUI2.nsh"
 
-Name "sweeprs 0.1.0"
-OutFile "../../../target/x86_64-pc-windows-msvc/release/sweeprs-0.1.0-x64-setup.exe"
+; Release workflow passes /DVERSION=<tag> /DTARGET=<triple> (see release.yml).
+!ifndef VERSION
+  !define VERSION "0.1.0"
+!endif
+!ifndef TARGET
+  !define TARGET "x86_64-pc-windows-msvc"
+!endif
+
+Name "sweeprs ${VERSION}"
+OutFile "../../../dist/sweeprs-setup-${VERSION}.exe"
 Unicode True
 InstallDir "$LOCALAPPDATA\Programs\sweeprs"
 InstallDirRegKey HKCU "Software\sandikodev\sweeprs" "InstallDir"
@@ -29,9 +37,9 @@ RequestExecutionLevel user
 Section "sweeprs Core & Desktop" SecMain
   SetOutPath "$INSTDIR"
 
-  File "../target/x86_64-pc-windows-msvc/release/sweeprs-gui.exe"
-  File "../../../target/x86_64-pc-windows-msvc/release/sweeprs.exe"
-  File "../../../target/x86_64-pc-windows-msvc/release/sweeprs-tui.exe"
+  File "../../../target/${TARGET}/release/sweeprs-gui.exe"
+  File "../../../target/${TARGET}/release/sweeprs.exe"
+  File "../../../target/${TARGET}/release/sweeprs-tui.exe"
   File "../../../README.md"
   File "../../../CATALOG.md"
 
@@ -50,7 +58,7 @@ Section "sweeprs Core & Desktop" SecMain
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\sweeprs" "UninstallString" '"$INSTDIR\Uninstall.exe"'
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\sweeprs" "DisplayIcon" "$INSTDIR\sweeprs-gui.exe"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\sweeprs" "Publisher" "sandikodev"
-  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\sweeprs" "DisplayVersion" "0.1.0"
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\sweeprs" "DisplayVersion" "${VERSION}"
   WriteRegDWORD HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\sweeprs" "NoModify" 1
   WriteRegDWORD HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\sweeprs" "NoRepair" 1
 SectionEnd
