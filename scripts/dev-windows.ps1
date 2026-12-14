@@ -24,7 +24,16 @@ if (-not (Test-Path (Join-Path $RepoPath "Cargo.toml"))) {
     throw "Repo not found at: $RepoPath"
 }
 
-$isUncPath = $RepoPath.StartsWith("\\")
+# Incremental compilation needs a session lock file, which the UNC/9P
+# (\\wsl.localhost) filesystem cannot provide ("Incorrect function", os error 1
+# in target/debug/incremental). Disable it for Windows dev jobs: slightly
+# slower rebuilds, but reliable on shared filesystems. Remove when builds
+# always run with a local CARGO_TARGET_DIR on NTFS.
+$env:CARGO_INCREMENTAL = "0"
+
+# Resolve-Path can return UNC paths in \\?\UNC\... form; treat any
+# wsl.localhost path as UNC so the target dir is always isolated locally.
+$isUncPath = $RepoPath.StartsWith("\\") -or ($RepoPath -like "*wsl.localhost*")
 if ($TargetDir) {
     $env:CARGO_TARGET_DIR = $TargetDir
     Write-Host "Using CARGO_TARGET_DIR=$env:CARGO_TARGET_DIR" -ForegroundColor Cyan
