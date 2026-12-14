@@ -277,7 +277,13 @@ pub(crate) fn unix_guest_dirs(env: &HashMap<String, String>) -> (PathBuf, PathBu
         temp = PathBuf::from("/tmp");
     }
     if looks_windows(&cache) || !cache.is_absolute() {
-        cache = home.join(".cache");
+        // Build POSIX-style: PathBuf::join on a Windows host would mix separators.
+        cache = PathBuf::from(format!(
+            "{}/.cache",
+            home.to_string_lossy()
+                .replace('\\', "/")
+                .trim_end_matches('/')
+        ));
     }
     (home, temp, cache)
 }

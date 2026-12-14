@@ -76,7 +76,14 @@ pub(crate) fn build_wsl_profile(
         .map(std::path::Path::to_path_buf)
         .unwrap_or(fallback_home);
     let cache_dir = if home_override.is_some() {
-        home_dir.join(".cache")
+        // Build POSIX-style: PathBuf::join on a Windows host would mix separators.
+        PathBuf::from(format!(
+            "{}/.cache",
+            home_dir
+                .to_string_lossy()
+                .replace('\\', "/")
+                .trim_end_matches('/')
+        ))
     } else {
         fallback_cache
     };
