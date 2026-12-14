@@ -11,7 +11,4 @@ pub use protocol::{
     QuarantineRestoreArgs, ReadResourceParams, ReadResourceResult, ResourceDescriptor,
     ScanCleanupArgs, SystemProfileArgs, ToolDescriptor, PROTOCOL_VERSION,
 };
-pub use server::{
-    build_host_engine, build_host_engine_for_target, default_quarantine_dir,
-    discover_policy_override, load_policy_override, McpError, McpServer, StderrEventSink,
-};
+pub use server::{McpError, McpServer, StderrEventSink};
