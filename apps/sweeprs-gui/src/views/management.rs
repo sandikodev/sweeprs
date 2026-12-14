@@ -82,6 +82,8 @@ pub fn render_quarantine(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
                                     .muted()
                                     .truncate();
                             });
+                            // Dense per-item row: Restore/Purge share the small
+                            // height with each other (ADR 0008 exception).
                             if ui
                                 .button("Restore")
                                 .icon(IconName::Undo)
@@ -167,7 +169,6 @@ pub fn render_virtual_targets(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
                     .button("Refresh")
                     .icon(IconName::Refresh)
                     .outline()
-                    .small()
                     .clicked()
                     && let Some(worker) = &app.worker
                 {
@@ -235,6 +236,8 @@ pub fn render_virtual_targets(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
                                         };
                                     ui.text(&detail_text).text_sm().muted();
                                 });
+                                // Card action in a dense target list; small
+                                // matches the card row (ADR 0008 exception).
                                 if ui
                                     .button(if is_active { "Current" } else { "Work here" })
                                     .primary()
@@ -345,7 +348,6 @@ pub fn render_settings(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
                             .button("Install assistant helpers")
                             .icon(IconName::Package)
                             .outline()
-                            .small()
                             .clicked()
                         {
                             match install_embedded_skills() {
@@ -441,7 +443,7 @@ pub fn render_settings(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
                             ui.text_input(&mut app.configure_include_input)
                                 .placeholder("/path/to/custom/cache")
                                 .w_fill();
-                            if ui.button("Add").primary().small().clicked() {
+                            if ui.button("Add").primary().clicked() {
                                 let raw = app.configure_include_input.trim();
                                 if !raw.is_empty() {
                                     app.prefs.include_paths.push(PathBuf::from(raw));
@@ -455,7 +457,8 @@ pub fn render_settings(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
                             ui.row().w_fill().items_center().children(|ui| {
                                 ui.text(p.display().to_string()).mono();
                                 ui.spacer();
-                                if ui.button("").icon(IconName::Trash).ghost().small().clicked() {
+                                // Icon-only row action; small keeps the list-row height (ADR 0008 exception).
+                                if ui.button("Remove").icon(IconName::Trash).ghost().small().icon_only().tooltip("Remove").clicked() {
                                     remove_idx = Some(i);
                                 }
                             });
@@ -474,7 +477,7 @@ pub fn render_settings(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
                             ui.text_input(&mut app.configure_exclude_input)
                                 .placeholder("*.lock | *.sqlite")
                                 .w_fill();
-                            if ui.button("Add").primary().small().clicked() {
+                            if ui.button("Add").primary().clicked() {
                                 let raw = app.configure_exclude_input.trim().to_string();
                                 if !raw.is_empty() && !app.prefs.exclude_globs.contains(&raw) {
                                     app.prefs.exclude_globs.push(raw);
@@ -488,7 +491,8 @@ pub fn render_settings(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
                             ui.row().w_fill().items_center().children(|ui| {
                                 ui.text(g).mono();
                                 ui.spacer();
-                                if ui.button("").icon(IconName::Trash).ghost().small().clicked() {
+                                // Icon-only row action; small keeps the list-row height (ADR 0008 exception).
+                                if ui.button("Remove").icon(IconName::Trash).ghost().small().icon_only().tooltip("Remove").clicked() {
                                     remove_idx = Some(i);
                                 }
                             });

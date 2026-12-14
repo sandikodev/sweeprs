@@ -20,7 +20,6 @@ pub fn render_disk_analyzer(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
                     .button("Browse...")
                     .icon(IconName::Folder)
                     .outline()
-                    .small()
                     .clicked()
                 {
                     ui.show_file_dialog("browse_analyze", FileDialog::open_folder());
@@ -48,7 +47,7 @@ pub fn render_disk_analyzer(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
                     .placeholder("e.g. .iso, .zip, target, node_modules")
                     .w(280.0);
                 if !app.analyze_ext_filter.is_empty()
-                    && ui.button("Clear").ghost().small().clicked()
+                    && ui.button("Clear").ghost().clicked()
                 {
                     app.analyze_ext_filter.clear();
                 }
@@ -137,7 +136,6 @@ pub fn render_duplicate_finder(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
                     .button("Browse...")
                     .icon(IconName::Folder)
                     .outline()
-                    .small()
                     .clicked()
                 {
                     ui.show_file_dialog("browse_dup", FileDialog::open_folder());
@@ -189,7 +187,7 @@ pub fn render_duplicate_finder(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
                     format_bytes(report.total_wasted_bytes)
                 ));
                 ui.spacer();
-                if ui.button("Select Duplicates (Keep First)").outline().small().clicked() {
+                if ui.button("Select Duplicates (Keep First)").outline().clicked() {
                     app.dup_selected_paths.clear();
                     for grp in &report.groups {
                         for file in grp.files.iter().skip(1) {
@@ -197,7 +195,7 @@ pub fn render_duplicate_finder(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
                         }
                     }
                 }
-                if ui.button("Clear Selection").ghost().small().clicked() {
+                if ui.button("Clear Selection").ghost().clicked() {
                     app.dup_selected_paths.clear();
                 }
                 let count = app.dup_selected_paths.len();
@@ -263,6 +261,7 @@ pub fn render_startup_and_apps(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
             ];
             ui.tabs(&mut app.startup_subtab, &tabs).line();
             ui.spacer();
+            // Small aligns with the subtab text row it shares (ADR 0008 exception).
             if ui
                 .button("Refresh")
                 .icon(IconName::Refresh)

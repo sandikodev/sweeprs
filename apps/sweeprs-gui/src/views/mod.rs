@@ -35,10 +35,14 @@ pub fn render_main_window(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
                             ui.alert(&msg).tone(cpui_tone);
                         });
                         if ui
-                            .button("")
+                            // Icon-only dismiss: small ghost in the banner row,
+                            // accessible name + tooltip via icon_only (ADR 0008).
+                            .button("Dismiss")
                             .icon(IconName::Close)
                             .ghost()
                             .small()
+                            .icon_only()
+                            .tooltip("Dismiss")
                             .clicked()
                         {
                             dismissed = true;
@@ -407,6 +411,7 @@ fn render_target_switcher_dialog(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
                     if is_current {
                         ui.badge("Current");
                     } else if target.available {
+                        // Dense sheet row action; small matches the row (ADR 0008 exception).
                         if ui.button("Work here").outline().small().clicked() {
                             let spec = target.id.clone();
                             app.target_switch_error = None;
@@ -474,6 +479,7 @@ pub(crate) fn render_execution_outcomes(
     };
     ui.row().w_fill().items_center().children(|ui| {
         ui.spacer();
+        // Expandable-toggle pattern (see callers in health/custom views).
         let mut button = ui.button(lbl).small();
         button = if ghost {
             button.ghost()

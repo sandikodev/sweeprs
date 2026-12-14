@@ -48,7 +48,6 @@ pub fn render(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
                 .button("Configure")
                 .icon(IconName::Settings)
                 .outline()
-                .small()
                 .clicked()
             {
                 ui.open_dialog("configure_clean");
@@ -128,6 +127,8 @@ fn render_left_rule_tree(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
                     }
                 }
                 ui.spacer();
+                // Ghost text action in the panel header row; small keeps
+                // it aligned with the "Select all" label (ADR 0008 exception).
                 if ui
                     .button("Defaults")
                     .icon(IconName::Refresh)
@@ -257,6 +258,8 @@ fn render_right_results_panel(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
                     } else {
                         format!("{} skipped by policy", skipped_rules.len())
                     };
+                    // Expandable-toggle pattern: small outline aligns with
+                    // the heading row (ADR 0008 exception).
                     if ui.button(lbl).outline().small().clicked() {
                         app.show_custom_skipped = !app.show_custom_skipped;
                     }
@@ -319,6 +322,8 @@ fn render_right_results_panel(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
                     row.text(format_bytes(item.total_bytes)).mono();
                     row.cell(|ui| {
                         let btn_label = if expanded { "Hide" } else { "Inspect" };
+                        // Dense per-group table action; small matches the
+                        // table row height (ADR 0008 exception).
                         if ui.button(btn_label).ghost().small().clicked() {
                             if expanded {
                                 app.expanded_groups.remove(&item.group_name);
@@ -446,7 +451,7 @@ fn render_configure_sheet(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
                             ui.text_input(&mut app.configure_cookie_input)
                                 .placeholder("e.g. github.com")
                                 .w_fill();
-                            if ui.button("Add").primary().small().clicked() {
+                            if ui.button("Add").primary().clicked() {
                                 let domain = app.configure_cookie_input.trim().to_string();
                                 if !domain.is_empty()
                                     && !app.prefs.trusted_cookie_sites.contains(&domain)
@@ -462,7 +467,8 @@ fn render_configure_sheet(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
                             ui.row().w_fill().items_center().children(|ui| {
                                 ui.text(site).mono();
                                 ui.spacer();
-                                if ui.button("").icon(IconName::Trash).ghost().small().clicked() {
+                                // Icon-only row action; small keeps the list-row height (ADR 0008 exception).
+                                if ui.button("Remove").icon(IconName::Trash).ghost().small().icon_only().tooltip("Remove").clicked() {
                                     remove_idx = Some(idx);
                                 }
                             });

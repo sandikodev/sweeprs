@@ -156,6 +156,8 @@ pub fn render(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
                     } else {
                         format!("{} skipped — why?", plan.skipped_rules.len())
                     };
+                    // Expandable-toggle pattern: small ghost aligns with
+                    // the heading row (ADR 0008 exception).
                     if ui.button(lbl).ghost().small().clicked() {
                         app.show_health_skipped = !app.show_health_skipped;
                     }
