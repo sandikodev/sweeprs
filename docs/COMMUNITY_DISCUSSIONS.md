@@ -44,6 +44,7 @@ A common failure mode in multi-frontend systems tools is chasing **mechanical 1:
 
 ### RFC-002: Unified User-Facing Category Taxonomy & `ScanPreset`
 
+- **Status:** **Decided** — see [ADR 0007](adr/0007-canonical-category-taxonomy.md): `TargetKind` is the canonical taxonomy; presets/groupings are frontend compositions over it (Health Check prefix bucketing already replaced by `TargetKind`).
 - **Current State:** Rule grouping currently diverges across surfaces:
   - CLI (`--category`) filters by `TargetKind` (`cache`, `temp`, `log`, `build_artifact`, etc.).
   - GUI *Custom Clean* groups rules into `Junk`, `Browser`, and `Advisories` via `CatalogDomain`.
@@ -75,6 +76,7 @@ A common failure mode in multi-frontend systems tools is chasing **mechanical 1:
 
 ### RFC-004: `UserPreferences` vs `SafetyPolicy` Boundary Across Frontends
 
+- **Status:** **Partially landed** — universal user/operator settings now live in `SweeprsConfig` (`sweeprs-core/src/config.rs`, resolved once in `sweeprs-platform/src/config.rs`) shared by CLI/TUI/MCP/GUI, with hard caps staying in `SafetyPolicy`/`policy.toml`; OS scheduler templates exist for systemd, launchd, and Windows Task Scheduler under `packaging/`. Remaining: live verification of those timers on each OS.
 - **Current State:** `SafetyPolicy` (`crates/sweeprs-core/src/policy.rs`) enforces hard security limits (`max_risk_tier`, `max_bytes_per_run`, `protected_prefixes`, `allow_permanent_delete`), overridable via `policy.toml`. `GuiPreferences` (`crates/sweeprs-gui-core/src/preferences.rs`) stores UX settings (theme, menu layout, trusted cookie sites, `min_age_hours_temp`, personal `include_paths`/`exclude_globs`).
 - **Core Tension:** CLI and TUI currently accept per-invocation flags (`--policy-file`, `--quarantine-dir`) and do not read `UserPreferences`, while GUI users sometimes confuse preference filters with hard `SafetyPolicy` caps.
 - **Questions for Community:**
@@ -85,6 +87,7 @@ A common failure mode in multi-frontend systems tools is chasing **mechanical 1:
 
 ### RFC-005: Workspace Unification (`apps/sweeprs-gui` Edition 2024 vs Core MSRV 1.78+) & `CODEOWNERS`
 
+- **Status:** **Decided to defer unification** — the split workspace (core MSRV 1.78+ for distro packaging vs GUI-only Edition 2024/MSRV 1.92) is retained until a deliberate MSRV-bump milestone; `.github/CODEOWNERS` per layer is adopted. Revisit when the alpha release stabilizes.
 - **Current State:** The core workspace targets Rust **1.78+ (Edition 2021)**, while `apps/sweeprs-gui` is excluded in root `Cargo.toml` because `cpui` requires **Edition 2024 (MSRV 1.92)**.
 - **Questions for Community:**
   1. When should the workspace MSRV bump so `apps/sweeprs-gui` can join a unified workspace (or should core deliberately stay on an older MSRV for distro packaging like Debian/Alpine)?
@@ -94,6 +97,7 @@ A common failure mode in multi-frontend systems tools is chasing **mechanical 1:
 
 ### RFC-006: Native OS Verification Matrix & Android `ShizukuBridge` (Phase 5)
 
+- **Status:** **Ongoing, tracked in Issue #4** — Windows NTFS-junction live verification is done (regression test + manual evidence), Linux container conformance runs in CI, Shizuku is deferred by [ADR 0005](adr/0005-shizuku-advisory-only.md); physical Android and live macOS TCC/APFS runs still need hardware/VM contributors.
 - **Current State:** All 125 offline workspace tests pass on Linux, and `apps/sweeprs-gui` builds and launches on Windows native with Common-Controls v6 manifest embedding. Live VM/hardware verification for macOS (TCC/APFS), Windows NTFS reparse edge cases, Linux distro containers (`debian`, `alpine`, `fedora`, `archlinux`), and physical Android `AdbBridge` / `ShizukuBridge` binder IPC remain open for Phase 5 ([ROADMAP.md](ROADMAP.md)).
 - **Call for Maintainers & Testers:** Contributors with access to macOS hardware, Windows native setups, or physical Android devices can submit verified `verification_notes` updates for `rules/**/*.toml` and platform test fixtures.
 
