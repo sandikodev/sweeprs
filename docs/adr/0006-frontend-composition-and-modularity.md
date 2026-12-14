@@ -1,4 +1,4 @@
-# ADR 0004: Single Frontend Composition Root and Modular Frontend Layout
+# ADR 0006: Single Frontend Composition Root and Modular Frontend Layout
 
 - **Status:** Accepted
 - **Date:** 2026-12-14

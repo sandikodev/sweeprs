@@ -35,7 +35,7 @@ Consistent with the workspace design (no `tokio` runtime), `sweeprs-mcp` runs as
 
 - **Framing:** Newline-delimited JSON-RPC 2.0 messages (`\n`-terminated UTF-8 JSON objects) on `stdin` (requests/notifications) and `stdout` (responses). Notifications (messages omitting `id`) receive no response.
 - **Diagnostics:** Logs, traces, and `EngineEvent` diagnostics MUST be written exclusively to `stderr` so `stdout` remains strictly valid JSON-RPC 2.0.
-- **Engine Wiring:** `sweeprs-mcp` is transport-only: it builds its `DefaultCleanerEngine<HostPlatformAdapter, TomlRuleProvider>` through the shared composition root `sweeprs_platform::runtime::HostOptions` (`McpServer::from_host_options`), which resolves `SafetyPolicy::default_for(&profile)` merged with any `PolicyOverride` and `--allow-host-bridge`, plus `QuarantineManager` (optionally bounded by `quarantine_max_total_bytes`). See [ADR 0004](adr/0004-frontend-composition-and-modularity.md).
+- **Engine Wiring:** `sweeprs-mcp` is transport-only: it builds its `DefaultCleanerEngine<HostPlatformAdapter, TomlRuleProvider>` through the shared composition root `sweeprs_platform::runtime::HostOptions` (`McpServer::from_host_options`), which resolves `SafetyPolicy::default_for(&profile)` merged with any `PolicyOverride` and `--allow-host-bridge`, plus `QuarantineManager` (optionally bounded by `quarantine_max_total_bytes`). See [ADR 0006](adr/0006-frontend-composition-and-modularity.md).
 
 ### 1.2 Serialization Conventions
 
