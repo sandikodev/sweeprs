@@ -28,10 +28,14 @@ pub fn render_disk_analyzer(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
                 if let Some([dir]) = ui.file_dialog_result("browse_analyze") {
                     app.analyze_root = dir.display().to_string();
                 }
-                ui.text("Depth:");
-                ui.number_input(&mut app.analyze_depth, 1..=16).w(72.0);
-                ui.text("Min size (MB):");
-                ui.number_input(&mut app.analyze_min_mb, 0..=10_000).w(80.0);
+                super::labeled_number_input(ui, "Depth:", &mut app.analyze_depth, 1..=16, 72.0);
+                super::labeled_number_input(
+                    ui,
+                    "Min size (MB):",
+                    &mut app.analyze_min_mb,
+                    0..=10_000,
+                    80.0,
+                );
                 ui.checkbox(&mut app.analyze_hidden, "Hidden");
                 if ui
                     .button("Analyze disk")
@@ -57,15 +61,12 @@ pub fn render_disk_analyzer(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
 
         let Some(report) = &app.analyze_report else {
             ui.card().fill().children(|ui| {
-                ui.container(Style::column().fill().items_center().gap(SPACE_10))
-                    .children(|ui| {
-                        ui.spacer();
-                        ui.icon(IconName::HardDrive);
-                        ui.heading("See what's using your disk");
-                        ui.text("Shows the biggest folders and files first. Nothing is changed, and shortcuts to elsewhere are not followed.")
-                            .muted();
-                        ui.spacer();
-                    });
+                super::empty_state(
+                    ui,
+                    IconName::HardDrive,
+                    "See what's using your disk",
+                    "Shows the biggest folders and files first. Nothing is changed, and shortcuts to elsewhere are not followed.",
+                );
             });
             return;
         };
@@ -167,15 +168,12 @@ pub fn render_duplicate_finder(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
 
         let Some(report) = app.duplicate_report.clone() else {
             ui.card().fill().children(|ui| {
-                ui.container(Style::column().fill().items_center().gap(SPACE_10))
-                    .children(|ui| {
-                        ui.spacer();
-                        ui.icon(IconName::Copy);
-                        ui.heading("Find identical copies");
-                        ui.text("Uses the match criteria selected above. Shortcuts to elsewhere are not followed.")
-                            .muted();
-                        ui.spacer();
-                    });
+                super::empty_state(
+                    ui,
+                    IconName::Copy,
+                    "Find identical copies",
+                    "Uses the match criteria selected above. Shortcuts to elsewhere are not followed.",
+                );
             });
             return;
         };

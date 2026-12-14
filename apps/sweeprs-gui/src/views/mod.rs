@@ -474,6 +474,35 @@ fn render_target_switcher_dialog(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
         });
 }
 
+/// Shared empty-state layout (ADR 0008 P1-2): centered icon, heading,
+/// and one muted explanation line inside a fill container. Views with a
+/// mascot image or a call-to-action button keep their bespoke variant.
+pub(crate) fn empty_state(ui: &mut Ui<'_>, icon: IconName, title: &str, subtitle: &str) {
+    ui.container(Style::column().fill().items_center().gap(SPACE_10))
+        .children(|ui| {
+            ui.spacer();
+            ui.icon(icon);
+            ui.heading(title);
+            ui.text(subtitle).muted();
+            ui.spacer();
+        });
+}
+
+/// Labeled number-input row segment (ADR 0008 P1-2): a bold-free label
+/// followed by a number input at the default control height, so labeled
+/// numeric controls align wherever they appear (Quarantine prune days,
+/// Disk Analyzer depth/min-size). Returns whether the value changed.
+pub(crate) fn labeled_number_input(
+    ui: &mut Ui<'_>,
+    label: &str,
+    value: &mut u32,
+    range: std::ops::RangeInclusive<u32>,
+    width: f32,
+) -> bool {
+    ui.text(label);
+    ui.number_input(value, range).w(width).changed()
+}
+
 /// Maximum per-item outcomes rendered expanded; larger runs show this subset
 /// plus a trailing "...and N more" row instead of thousands of lines.
 const OUTCOME_DETAIL_LIMIT: usize = 50;
