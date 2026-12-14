@@ -225,18 +225,19 @@ jobs:
         run: |
           $ErrorActionPreference = "Stop"
           choco install nsis -y --no-progress
-          New-Item -ItemType Directory -Force -Path dist | Out-Null
-          # makensis resolves relative File paths inconsistently across versions,
-          # so hand it absolute roots instead of relying on the working directory.
+          # Stage every input next to each other and hand makensis absolute
+          # paths: relative File paths resolve inconsistently across versions.
           $root = (Get-Location).Path
           $release = Join-Path $root "target/${{ matrix.target }}/release"
-          $dist = Join-Path $root "dist"
-          foreach ($exe in "sweeprs-gui.exe", "sweeprs.exe", "sweeprs-tui.exe") {
-            if (-not (Test-Path (Join-Path $release $exe))) {
-              throw "missing release binary: $release\$exe"
-            }
+          $stage = Join-Path $root "dist/nsis-stage"
+          if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }
+          New-Item -ItemType Directory -Force -Path $stage | Out-Null
+          foreach ($f in "sweeprs-gui.exe", "sweeprs.exe", "sweeprs-tui.exe") {
+            Copy-Item (Join-Path $release $f) $stage
           }
-          & "${env:ProgramFiles(x86)}\NSIS\makensis.exe" "/DVERSION=${{ steps.meta.outputs.tag }}" "/DTARGET=${{ matrix.target }}" "/DROOT=$root" "/DRELEASE=$release" "/DDIST=$dist" "apps/sweeprs-gui/packaging/sweeprs-setup.nsi"
+          Copy-Item "README.md", "CATALOG.md" $stage
+          Copy-Item "apps/sweeprs-gui/assets/sweepy.ico" $stage
+          & "${env:ProgramFiles(x86)}\NSIS\makensis.exe" "/DVERSION=${{ steps.meta.outputs.tag }}" "/DSTAGE=$stage" "/DDIST=$(Join-Path $root 'dist')" "apps/sweeprs-gui/packaging/sweeprs-setup.nsi"
           if ($LASTEXITCODE -ne 0) { throw "makensis failed with exit code $LASTEXITCODE" }
 
       - name: Upload target archive

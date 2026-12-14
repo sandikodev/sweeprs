@@ -3,37 +3,33 @@
 
 !include "MUI2.nsh"
 
-; Release workflow passes /DVERSION=<tag> /DTARGET=<triple> (see release.yml).
+; Release workflow passes /DVERSION=<tag> and absolute /DSTAGE/<DDIST> paths
+; (see release.yml). /DSTAGE must contain sweeprs-gui.exe, sweeprs.exe,
+; sweeprs-tui.exe, README.md, CATALOG.md and sweepy.ico. makensis resolves
+; relative File paths inconsistently across versions, so the script switches
+; into the absolute staging directory and then references bare file names.
 !ifndef VERSION
   !define VERSION "0.1.0"
 !endif
-!ifndef TARGET
-  !define TARGET "x86_64-pc-windows-msvc"
-!endif
-
-; Defaults are relative to this script's directory (packaging/). CI passes
-; absolute /DROOT, /DRELEASE and /DDIST because makensis resolves relative
-; File paths inconsistently across versions.
-!ifndef ROOT
-  !define ROOT "../../.."
-!endif
-!ifndef RELEASE
-  !define RELEASE "${ROOT}/target/${TARGET}/release"
+!ifndef STAGE
+  !error "Pass /DSTAGE=<absolute staging directory with release binaries and docs>"
 !endif
 !ifndef DIST
-  !define DIST "${ROOT}/dist"
+  !define DIST "..\..\..\dist"
 !endif
 
+!cd "${STAGE}"
+
 Name "sweeprs ${VERSION}"
-OutFile "${DIST}/sweeprs-setup-${VERSION}.exe"
+OutFile "${DIST}\sweeprs-setup-${VERSION}.exe"
 Unicode True
 InstallDir "$LOCALAPPDATA\Programs\sweeprs"
 InstallDirRegKey HKCU "Software\sandikodev\sweeprs" "InstallDir"
 RequestExecutionLevel user
 
 !define MUI_ABORTWARNING
-!define MUI_ICON "${ROOT}/apps/sweeprs-gui/assets/sweepy.ico"
-!define MUI_UNICON "${ROOT}/apps/sweeprs-gui/assets/sweepy.ico"
+!define MUI_ICON "sweepy.ico"
+!define MUI_UNICON "sweepy.ico"
 
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_DIRECTORY
@@ -50,11 +46,11 @@ RequestExecutionLevel user
 Section "sweeprs Core & Desktop" SecMain
   SetOutPath "$INSTDIR"
 
-  File "${RELEASE}/sweeprs-gui.exe"
-  File "${RELEASE}/sweeprs.exe"
-  File "${RELEASE}/sweeprs-tui.exe"
-  File "${ROOT}/README.md"
-  File "${ROOT}/CATALOG.md"
+  File "sweeprs-gui.exe"
+  File "sweeprs.exe"
+  File "sweeprs-tui.exe"
+  File "README.md"
+  File "CATALOG.md"
 
   WriteUninstaller "$INSTDIR\Uninstall.exe"
 

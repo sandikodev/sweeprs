@@ -97,7 +97,7 @@ Installer / tray packaging details ([apps/sweeprs-gui/packaging/sweeprs-setup.ns
 
 | OS | Installer / Bundle Formats | Runtime & Tray Dependencies |
 | :--- | :--- | :--- |
-| **Windows** | NSIS `.exe` (`sweeprs-setup.nsi`) / standalone `.exe` | Pure CPU rendering (no WebView2), `tray-icon` (`Shell_NotifyIcon`) with embedded Common-Controls v6 manifest (`build.rs`), Visual Studio C++ Build Tools + NSIS for building. |
+| **Windows** | NSIS `.exe` (`sweeprs-setup.nsi`) / standalone `.exe` | Pure CPU rendering (no WebView2), `tray-icon` (`Shell_NotifyIcon`) with embedded Common-Controls v6 manifest (`build.rs`), Visual Studio C++ Build Tools + NSIS for building. The script stages all binaries/docs/icon in one directory and is invoked with absolute `/DSTAGE` and `/DDIST` (plus `/DVERSION`), because makensis resolves relative paths inconsistently across versions. |
 | **macOS** | `.app` & `.dmg` | Pure CPU rendering, `tray-icon` (`NSStatusItem`), Xcode Command Line Tools (`codesign` / `notarytool` for distribution). |
 | **Linux** | Binary / `.deb` / `.AppImage` | Pure CPU rendering (`libxkbcommon`, `libfontconfig`) and **StatusNotifierItem (SNI)** via pure-Rust D-Bus `ksni`. |
 

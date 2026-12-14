@@ -32,7 +32,7 @@ Built on [`cpui`](https://github.com/DEEIX-AI/cpui) (`winit` + `softbuffer` + `s
 ### Windows (Native MSVC + NSIS)
 
 - **Build Tools:** Visual Studio 2022 Build Tools (`Desktop development with C++` / `link.exe` + Windows SDK).
-- **Installer (Optional):** NSIS (`makensis`, e.g. `winget install NSIS.NSIS`) for [`packaging/sweeprs-setup.nsi`](packaging/sweeprs-setup.nsi).
+- **Installer (Optional):** NSIS (`makensis`, e.g. `winget install NSIS.NSIS`) for [`packaging/sweeprs-setup.nsi`](packaging/sweeprs-setup.nsi). Stage `sweeprs-gui.exe`, `sweeprs.exe`, `sweeprs-tui.exe`, `README.md`, `CATALOG.md`, and `sweepy.ico` in one directory, then build with `makensis /DVERSION=<tag> /DSTAGE=<absolute stage dir> /DDIST=<absolute output dir> packaging/sweeprs-setup.nsi`.
 
 ---
 
