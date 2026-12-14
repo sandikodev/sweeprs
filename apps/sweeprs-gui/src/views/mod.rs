@@ -119,7 +119,6 @@ fn render_sidebar(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
                     .p(6)
                     .rounded(6)
                     .items_center()
-                    .justify_center()
                     .hover(|s| s.bg(Color::hex(0x2f3747)))
                     .children_with_response(|ui| {
                         ui.icon(IconName::Menu).text_color(Color::hex(0xe2e8f0));
@@ -307,7 +306,12 @@ fn sidebar_nav_btn(
         .bg(bg)
         .hover(|s| s.bg(hover_bg));
     row = if collapsed {
-        row.px(0).py(0).justify_center()
+        // Center the icon by padding, not justify_center: with the fixed
+        // row height the icon is vertically centered by items_center, and
+        // px(8) centers it horizontally in the 36px content box. (Live
+        // testing showed centered-row hit activation failing in the rail;
+        // padding-based centering keeps paint and hit rects identical.)
+        row.px(8).py(0)
     } else {
         row.px(10).py(7)
     };
