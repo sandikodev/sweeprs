@@ -52,13 +52,18 @@ try {
     # native Win32 ReadDirectoryChangesW watchers (used by bacon) often miss 9P events.
     if ($hasCargoWatch -and ($isUncPath -or -not $hasBacon)) {
         $pollFlag = if ($isUncPath) { "--poll" } else { "" }
+        # cargo-watch spawns the -x command through cmd.exe, which cannot keep
+        # a UNC working directory and resets it to a Windows directory; relative
+        # manifest paths then resolve nowhere. Use absolute manifest paths.
+        $guiManifest = Join-Path $RepoPath "apps/sweeprs-gui/Cargo.toml"
+        $rootManifest = Join-Path $RepoPath "Cargo.toml"
         switch ($Job) {
-            "check"       { & cargo watch $pollFlag -w crates -w apps/sweeprs-gui -x "check --workspace --all-targets" }
-            "test"        { & cargo watch $pollFlag -w crates -w rules -x "test --workspace" }
-            "clippy"      { & cargo watch $pollFlag -w crates -w apps/sweeprs-gui -x "clippy --workspace --all-targets" }
-            "gui-check"   { & cargo watch $pollFlag -w crates -w apps/sweeprs-gui -x "check --manifest-path apps/sweeprs-gui/Cargo.toml" }
-            "gui-run"     { & cargo watch $pollFlag -w crates -w apps/sweeprs-gui -x "run --manifest-path apps/sweeprs-gui/Cargo.toml" }
-            "cli-profile" { & cargo watch $pollFlag -w crates -x "run -p sweeprs-cli -- profile" }
+            "check"       { & cargo watch $pollFlag -w crates -w apps/sweeprs-gui -x "check --manifest-path `"$rootManifest`" --workspace --all-targets" }
+            "test"        { & cargo watch $pollFlag -w crates -w rules -x "test --manifest-path `"$rootManifest`" --workspace" }
+            "clippy"      { & cargo watch $pollFlag -w crates -w apps/sweeprs-gui -x "clippy --manifest-path `"$rootManifest`" --workspace --all-targets" }
+            "gui-check"   { & cargo watch $pollFlag -w crates -w apps/sweeprs-gui -x "check --manifest-path `"$guiManifest`"" }
+            "gui-run"     { & cargo watch $pollFlag -w crates -w apps/sweeprs-gui -x "run --manifest-path `"$guiManifest`"" }
+            "cli-profile" { & cargo watch $pollFlag -w crates -x "run --manifest-path `"$rootManifest`" -p sweeprs-cli -- profile" }
         }
     }
     elseif ($hasBacon) {
