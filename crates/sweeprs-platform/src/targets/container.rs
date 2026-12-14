@@ -228,7 +228,8 @@ pub(crate) fn list_container_guest_dir_with_runner(
     super::parse_guest_ls(&out)
 }
 
-/// Inspects disk usage inside a running Docker/Podman container via `<runtime> exec <name> du -sk`.
+/// Inspects disk usage inside a running Docker/Podman container via
+/// `<runtime> exec <name> du -k -d 1` (falls back to `du -sk` on older `du` builds).
 pub(crate) fn analyze_container_guest_with_runner(
     runner: &dyn TargetCommandRunner,
     runtime: &str,
@@ -238,7 +239,9 @@ pub(crate) fn analyze_container_guest_with_runner(
     policy: &SafetyPolicy,
 ) -> Result<AnalyzeReport> {
     analyze_posix_guest_du(request, profile, policy, |root_str| {
-        let mut out = runner.run(runtime, &["exec", name, "du", "-sk", "-d", "1", root_str])?;
+        // `-s` must not be combined with `-d`: `du -s` summarizes and drops the
+        // per-child lines that `top_entries` needs.
+        let mut out = runner.run(runtime, &["exec", name, "du", "-k", "-d", "1", root_str])?;
         if !out.success() {
             out = runner.run(runtime, &["exec", name, "du", "-sk", root_str])?;
         }

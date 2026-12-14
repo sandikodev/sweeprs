@@ -723,6 +723,40 @@ mod tests {
         }
     }
 
+    /// Records the exact argv of every guest probe so tests can assert the
+    /// command shape (e.g. that `-s` is never combined with `-d`).
+    struct RecordingTargetCommandRunner {
+        calls: std::sync::Mutex<Vec<(String, Vec<String>)>>,
+        stdout: String,
+    }
+
+    impl RecordingTargetCommandRunner {
+        fn new(stdout: &str) -> Self {
+            Self {
+                calls: std::sync::Mutex::new(Vec::new()),
+                stdout: stdout.to_string(),
+            }
+        }
+
+        fn calls(&self) -> Vec<(String, Vec<String>)> {
+            self.calls.lock().unwrap().clone()
+        }
+    }
+
+    impl TargetCommandRunner for RecordingTargetCommandRunner {
+        fn run(&self, program: &str, args: &[&str]) -> Result<CommandOutput> {
+            self.calls.lock().unwrap().push((
+                program.to_string(),
+                args.iter().map(|arg| arg.to_string()).collect(),
+            ));
+            Ok(CommandOutput {
+                status_code: 0,
+                stdout: self.stdout.clone(),
+                stderr: String::new(),
+            })
+        }
+    }
+
     fn temp_dir(label: &str) -> PathBuf {
         let id = TARGET_TEST_COUNTER.fetch_add(1, Ordering::Relaxed);
         let dir = std::env::temp_dir().join(format!(
@@ -924,6 +958,66 @@ mod tests {
         .unwrap();
         assert_eq!(wsl_report.total_bytes, 512 * 1024);
         assert_eq!(wsl_report.top_entries.len(), 1);
+    }
+
+    #[test]
+    fn guest_analyze_requests_max_depth_without_summarize_flag() {
+        // `du -s` summarizes and drops the per-child lines `top_entries` needs,
+        // so `-s`/`-sk` must never be combined with `-d`.
+        let runner = RecordingTargetCommandRunner::new("400\t/var/cache\n280\t/var/cache/pip\n");
+
+        let docker_adapter = HostPlatformAdapter::for_target_spec("docker:web-app").unwrap();
+        let docker_profile = PlatformAdapter::detect_profile(&docker_adapter).unwrap();
+        let docker_policy = SafetyPolicy::default_for(&docker_profile);
+        analyze_virtual_guest_with_runner(
+            &runner,
+            &AnalyzeRequest {
+                root: PathBuf::from("/var/cache"),
+                ..AnalyzeRequest::default()
+            },
+            &docker_profile,
+            &docker_policy,
+        )
+        .unwrap();
+
+        let wsl_adapter = HostPlatformAdapter::for_target_spec("wsl:Ubuntu-24.04").unwrap();
+        let wsl_profile = PlatformAdapter::detect_profile(&wsl_adapter).unwrap();
+        let wsl_policy = SafetyPolicy::default_for(&wsl_profile);
+        analyze_virtual_guest_with_runner(
+            &runner,
+            &AnalyzeRequest {
+                root: PathBuf::from("/home/user/.cache"),
+                ..AnalyzeRequest::default()
+            },
+            &wsl_profile,
+            &wsl_policy,
+        )
+        .unwrap();
+
+        let calls = runner.calls();
+        assert_eq!(
+            calls[0].1,
+            vec!["exec", "web-app", "du", "-k", "-d", "1", "/var/cache"]
+        );
+        assert_eq!(
+            calls[1].1,
+            vec![
+                "-d",
+                "Ubuntu-24.04",
+                "--",
+                "du",
+                "-k",
+                "-d",
+                "1",
+                "/home/user/.cache"
+            ]
+        );
+        for (_, args) in &calls {
+            assert!(
+                !args.iter().any(|arg| arg == "-s" || arg == "-sk"),
+                "guest analyze must not use du -s: {args:?}"
+            );
+        }
     }
 
     #[test]

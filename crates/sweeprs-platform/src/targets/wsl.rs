@@ -165,7 +165,8 @@ pub(crate) fn list_wsl_guest_dir_with_runner(
     super::parse_guest_ls(&out)
 }
 
-/// Inspects disk usage inside a WSL distribution via `wsl.exe -d <distro> -- du -sk`.
+/// Inspects disk usage inside a WSL distribution via `wsl.exe -d <distro> -- du -k -d 1`
+/// (falls back to `du -sk` on older `du` builds without `-d`).
 pub(crate) fn analyze_wsl_guest_with_runner(
     runner: &dyn TargetCommandRunner,
     distro: &str,
@@ -174,9 +175,11 @@ pub(crate) fn analyze_wsl_guest_with_runner(
     policy: &SafetyPolicy,
 ) -> Result<AnalyzeReport> {
     analyze_posix_guest_du(request, profile, policy, |root_str| {
+        // `-s` must not be combined with `-d`: `du -s` summarizes and drops the
+        // per-child lines that `top_entries` needs.
         let mut out = runner.run(
             "wsl.exe",
-            &["-d", distro, "--", "du", "-sk", "-d", "1", root_str],
+            &["-d", distro, "--", "du", "-k", "-d", "1", root_str],
         )?;
         if !out.success() {
             out = runner.run("wsl.exe", &["-d", distro, "--", "du", "-sk", root_str])?;
