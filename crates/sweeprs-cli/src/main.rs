@@ -17,7 +17,7 @@ use sweeprs_mcp::McpServer;
 use sweeprs_platform::{
     config::{discover_policy_override, load_effective_config},
     discover_live_targets, inspect_startup_and_apps,
-    runtime::{build_host_engine_for_target, default_quarantine_dir},
+    runtime::{build_host_engine_with_options, default_quarantine_dir, HostOptions},
     scan_duplicates, DuplicateScanRequest, HostPlatformAdapter, PlatformDetector,
 };
 use sweeprs_rules::{
@@ -425,12 +425,14 @@ fn run(cli: Cli) -> CliResult<()> {
         },
         Commands::Scan(args) => {
             let rules = load_rule_provider(args.rules_dir.as_deref())?;
-            let engine = build_host_engine_for_target(
+            let engine = build_host_engine_with_options(
                 rules,
-                args.quarantine_dir.as_deref(),
-                policy_file.as_deref(),
-                allow_host_bridge,
-                &target,
+                &host_options(
+                    &target,
+                    args.quarantine_dir.clone(),
+                    policy_file.clone(),
+                    allow_host_bridge,
+                ),
             )?;
 
             let req = ScanRequest {
@@ -458,12 +460,14 @@ fn run(cli: Cli) -> CliResult<()> {
             let plan: ExecutionPlan = serde_json::from_str(&raw_plan)?;
 
             let rules = load_rule_provider(args.rules_dir.as_deref())?;
-            let engine = build_host_engine_for_target(
+            let engine = build_host_engine_with_options(
                 rules,
-                args.quarantine_dir.as_deref(),
-                policy_file.as_deref(),
-                allow_host_bridge,
-                &target,
+                &host_options(
+                    &target,
+                    args.quarantine_dir.clone(),
+                    policy_file.clone(),
+                    allow_host_bridge,
+                ),
             )?;
 
             let mode = args
@@ -484,12 +488,9 @@ fn run(cli: Cli) -> CliResult<()> {
         }
         Commands::Analyze(args) => {
             let rules = load_rule_provider(None)?;
-            let engine = build_host_engine_for_target(
+            let engine = build_host_engine_with_options(
                 rules,
-                None,
-                policy_file.as_deref(),
-                allow_host_bridge,
-                &target,
+                &host_options(&target, None, policy_file.clone(), allow_host_bridge),
             )?;
             let profile = engine.profile()?;
             let root = if args.path == Path::new(".")
@@ -603,12 +604,15 @@ fn run(cli: Cli) -> CliResult<()> {
                 rules_dir,
                 quarantine_dir,
             } => {
-                let mut server = McpServer::from_host_config_for_target(
+                let mut server = McpServer::from_host_options(
                     rules_dir.as_deref(),
-                    quarantine_dir.as_deref(),
-                    policy_file.as_deref(),
-                    allow_host_bridge,
-                    &target,
+                    &sweeprs_platform::runtime::HostOptions {
+                        target_spec: Some(target.clone()),
+                        quarantine_dir: quarantine_dir.clone(),
+                        config_or_policy: policy_file.clone(),
+                        allow_host_bridge,
+                        ..Default::default()
+                    },
                 )?;
                 server.serve_stdio()?;
             }
@@ -677,6 +681,22 @@ fn run(cli: Cli) -> CliResult<()> {
     }
 
     Ok(())
+}
+
+/// Builds the shared [`HostOptions`] composition input for CLI engine commands.
+fn host_options(
+    target: &str,
+    quarantine_dir: Option<PathBuf>,
+    policy_file: Option<PathBuf>,
+    allow_host_bridge: bool,
+) -> HostOptions {
+    HostOptions {
+        target_spec: Some(target.to_string()),
+        quarantine_dir,
+        config_or_policy: policy_file,
+        allow_host_bridge,
+        ..Default::default()
+    }
 }
 
 fn load_rule_provider(rules_dir: Option<&Path>) -> Result<TomlRuleProvider, RulesError> {
