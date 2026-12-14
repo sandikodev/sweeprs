@@ -224,7 +224,12 @@ jobs:
         run: |
           choco install nsis -y --no-progress
           New-Item -ItemType Directory -Force -Path dist | Out-Null
-          & "${env:ProgramFiles(x86)}\NSIS\makensis.exe" "/DVERSION=${{ steps.meta.outputs.tag }}" "/DTARGET=${{ matrix.target }}" "apps/sweeprs-gui/packaging/sweeprs-setup.nsi"
+          # NSIS resolves File paths relative to the current directory, and the
+          # script's paths are written relative to its own location
+          # (apps/sweeprs-gui/packaging), so run makensis from that directory.
+          Push-Location "apps/sweeprs-gui/packaging"
+          & "${env:ProgramFiles(x86)}\NSIS\makensis.exe" "/DVERSION=${{ steps.meta.outputs.tag }}" "/DTARGET=${{ matrix.target }}" "sweeprs-setup.nsi"
+          Pop-Location
 
       - name: Upload target archive
         uses: actions/upload-artifact@v7
