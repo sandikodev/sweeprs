@@ -1,7 +1,7 @@
 # ADR 0008: GUI Design Tokens, Stable Chrome, and One Target Switcher
 
-- **Status:** Proposed (research complete 2026-12-14; awaiting owner approval
-  before any restructure code lands)
+- **Status:** Accepted (owner approval relayed 2026-12-14; research complete
+  2026-12-14, implementation proceeds in staged slices)
 - **Date:** 2026-12-14
 
 ## Context
