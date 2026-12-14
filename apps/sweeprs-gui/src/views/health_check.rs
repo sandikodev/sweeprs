@@ -47,9 +47,13 @@ pub fn render(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
                     ui.image(mascot).size(64.0, 64.0);
                 }
                 ui.column().w_fill().gap(4).children(|ui| {
+                    let reclaimable_bytes: u64 = reclaimable
+                        .iter()
+                        .map(|c| c.estimated_bytes)
+                        .fold(0u64, u64::saturating_add);
                     ui.title(format!(
                         "{} can be freed safely",
-                        format_bytes(plan.total_estimated_bytes)
+                        format_bytes(reclaimable_bytes)
                     ));
                     let storage_phrase = if app.prefs.use_quarantine {
                         "stored first, so you can restore it later"

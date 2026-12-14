@@ -464,12 +464,18 @@ fn summarize_plan(
         }
         let advisory_count = plan.candidates.iter().filter(|c| c.advisory_only).count();
         let reclaimable_candidate_count = plan.candidates.len().saturating_sub(advisory_count);
+        let reclaimable_bytes: u64 = plan
+            .candidates
+            .iter()
+            .filter(|c| !c.advisory_only)
+            .map(|c| c.estimated_bytes)
+            .fold(0u64, u64::saturating_add);
         return TrayPlanSummary::PlanReady {
             plan_id: plan.plan_id.clone(),
             candidate_count: plan.candidates.len(),
             reclaimable_candidate_count,
             advisory_count,
-            total_estimated_bytes: plan.total_estimated_bytes,
+            total_estimated_bytes: reclaimable_bytes,
         };
     }
 

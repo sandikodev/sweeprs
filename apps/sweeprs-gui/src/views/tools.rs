@@ -173,7 +173,7 @@ pub fn render_duplicate_finder(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
                         ui.spacer();
                         ui.icon(IconName::Copy);
                         ui.heading("Find identical copies");
-                        ui.text("Matches by name, size and file contents. Shortcuts to elsewhere are not followed.")
+                        ui.text("Uses the match criteria selected above. Shortcuts to elsewhere are not followed.")
                             .muted();
                         ui.spacer();
                     });
