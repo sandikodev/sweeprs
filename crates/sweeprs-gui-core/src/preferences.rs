@@ -5,6 +5,8 @@ use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use std::str::FromStr;
+
 use serde::{Deserialize, Serialize};
 use sweeprs_core::{PolicyOverride, SweeprsConfig};
 use sweeprs_platform::config::{
@@ -32,6 +34,41 @@ pub enum MenuLayout {
     Flat,
 }
 
+impl FromStr for ThemeMode {
+    type Err = GuiPreferencesError;
+
+    fn from_str(s: &str) -> std::result::Result<Self, Self::Err> {
+        match s {
+            "light" => Ok(Self::Light),
+            "dark" => Ok(Self::Dark),
+            _ => Ok(Self::Auto),
+        }
+    }
+}
+
+impl FromStr for MenuLayout {
+    type Err = GuiPreferencesError;
+
+    fn from_str(s: &str) -> std::result::Result<Self, Self::Err> {
+        match s {
+            "flat" => Ok(Self::Flat),
+            _ => Ok(Self::Categorized),
+        }
+    }
+}
+
+/// Error returned when parsing a GUI preference value from its `config.toml` string form.
+#[derive(Debug)]
+pub struct GuiPreferencesError;
+
+impl std::fmt::Display for GuiPreferencesError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("invalid GUI preference value")
+    }
+}
+
+impl std::error::Error for GuiPreferencesError {}
+
 /// Persisted GUI preferences stored under user config (`sweeprs/gui-preferences.toml`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -55,29 +92,10 @@ pub struct GuiPreferences {
 }
 
 impl Default for GuiPreferences {
+    /// Defaults derive from [`SweeprsConfig::default()`] so universal defaults
+    /// (trusted sites, exclusions, schedule, ...) are defined exactly once.
     fn default() -> Self {
-        Self {
-            theme_mode: ThemeMode::Auto,
-            menu_layout: MenuLayout::Categorized,
-            landing_tab: GuiTab::HealthCheck,
-            sidebar_collapsed: false,
-            show_tray_icon: true,
-            minimize_to_tray: true,
-            use_quarantine: true,
-            compatible_rules_only: true,
-            min_age_hours_temp: 24,
-            skip_browser_prompt: false,
-            trusted_cookie_sites: vec![
-                "github.com".to_string(),
-                "accounts.google.com".to_string(),
-                "login.microsoftonline.com".to_string(),
-            ],
-            include_paths: Vec::new(),
-            exclude_globs: vec!["*.lock".to_string(), "*.pid".to_string()],
-            protected_paths: Vec::new(),
-            schedule_enabled: false,
-            schedule_interval_days: 14,
-        }
+        Self::from_sweeprs_config(&SweeprsConfig::default())
     }
 }
 
@@ -103,15 +121,8 @@ impl GuiPreferences {
     /// Maps a [`SweeprsConfig`] into [`GuiPreferences`].
     #[must_use]
     pub fn from_sweeprs_config(cfg: &SweeprsConfig) -> Self {
-        let theme_mode = match cfg.gui.theme_mode.as_str() {
-            "light" => ThemeMode::Light,
-            "dark" => ThemeMode::Dark,
-            _ => ThemeMode::Auto,
-        };
-        let menu_layout = match cfg.gui.menu_layout.as_str() {
-            "flat" => MenuLayout::Flat,
-            _ => MenuLayout::Categorized,
-        };
+        let theme_mode = ThemeMode::from_str(&cfg.gui.theme_mode).unwrap_or_default();
+        let menu_layout = MenuLayout::from_str(&cfg.gui.menu_layout).unwrap_or_default();
         let landing_tab = match cfg.gui.landing_tab.as_str() {
             "custom_clean" => GuiTab::CustomClean,
             "disk_analyzer" => GuiTab::DiskAnalyzer,
