@@ -6,6 +6,10 @@
 
 /// Standard interactive control height (buttons, inputs, selects,
 /// number inputs, stepper groups). Widgets sharing a row share this.
+/// Note: cpui widget builders expose no `.h()`; the default button and
+/// number-input heights already come from `Theme::control_height`
+/// (32.0), so alignment is achieved by *not* downgrading any control in
+/// a row to its `.small()` variant (24.0), not by sizing widgets here.
 pub const CONTROL_H: f32 = 32.0;
 
 /// Dense toolbar control height. Only for genuinely compact toolbars,

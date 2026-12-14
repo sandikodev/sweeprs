@@ -370,20 +370,29 @@ pub fn render_startup_and_apps(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
                         "Installed Packages / Apps ({})",
                         snapshot.installed_apps.len()
                     ));
-                    let cols = [
-                        TableColumn::new("Package / App").w_fill(),
-                        TableColumn::new("Version").w(180.0),
-                        TableColumn::new("Source").w(140.0),
-                    ];
+                    // Hide the Version column entirely when the inspector
+                    // reported no versions at all (ADR 0008 table rules):
+                    // an all-empty column is noise, not information.
+                    let show_version = snapshot.installed_apps.iter().any(|item| {
+                        let v = item.version.trim();
+                        !v.is_empty() && v != "-"
+                    });
+                    let mut cols = vec![TableColumn::new("Package / App").w_fill()];
+                    if show_version {
+                        cols.push(TableColumn::new("Version").w(180.0));
+                    }
+                    cols.push(TableColumn::new("Source").w(140.0));
                     ui.table(&cols, snapshot.installed_apps.len())
                         .h(360.0)
                         .show(|row, i| {
                             let item = &snapshot.installed_apps[i];
-                            row.text(&item.name).font_bold();
-                            row.text(&item.version).mono().text_sm();
-                            row.cell(|ui| {
-                                ui.badge(&item.source).tone(Tone::Neutral);
-                            });
+                            row.text(&item.name);
+                            if show_version {
+                                row.text(&item.version).mono().text_sm();
+                            }
+                            // Constant-per-source values are plain muted text;
+                            // a badge is reserved for varying status (ADR 0008).
+                            row.text(&item.source).text_sm().muted();
                         });
                 });
             }

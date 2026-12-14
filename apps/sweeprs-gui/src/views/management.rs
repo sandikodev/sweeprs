@@ -30,13 +30,15 @@ pub fn render_quarantine(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
                 });
                 ui.checkbox(&mut app.quarantine_overwrite, "Overwrite on restore");
                 ui.text("Remove after (days):");
+                // Compound row (ADR 0008): input and button keep cpui's
+                // default control height (Theme 32.0) — do not add
+                // `.small()` here or the row heights diverge.
                 ui.number_input(&mut app.quarantine_prune_days, 1..=365)
                     .w(70.0);
                 if ui
                     .button("Remove old stored items")
                     .icon(IconName::Trash)
                     .outline()
-                    .small()
                     .clicked()
                 {
                     app.request_prune_quarantine();
