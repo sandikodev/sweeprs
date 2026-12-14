@@ -259,7 +259,7 @@ Sebelum menambah siapa pun, fondasi yang nyata di repo adalah Sweepy.
 | --- | --- |
 | `README.md` dan `docs/assets/sweepy-mascot.png` | Sweepy the Fox adalah maskot utama publik dengan aset PNG transparan 512×512. |
 | `apps/sweeprs-gui/assets/` | Varian `sweepy-happy.png`, `sweepy-scanning.png`, `sweepy-shield.png`, `sweepy-sleep.png`, `sweepy-tray.png`, `sweepy-icon.png`, dan `sweepy.ico`. |
-| `apps/sweeprs-gui/src/state.rs` | Pose dipilih dari state: sibuk → scanning, selesai/bebas temuan → happy, selain itu → pose normal; shield dan sleep dipakai konteks manajemen/pengaturan. |
+| `apps/sweeprs-gui/src/state/mod.rs` | Pose dipilih dari state: sibuk → scanning, selesai/bebas temuan → happy, selain itu → pose normal; shield dan sleep dipakai konteks manajemen/pengaturan. |
 | `crates/sweeprs-tui/src/mascot.rs` | Versi terminal 16×8 dalam ANSI truecolor half-block, berasal dari avatar Sweepy agar tidak bergantung pada dekoder gambar. |
 | `apps/sweeprs-gui/src/views/health_check.rs` | Sweepy menjadi hero layar pemeriksaan pertama dengan bahasa yang meyakinkan: tidak ada yang dipindah/dihapus pada tahap periksa. |
 | `docs/DESIGN_CPUI_MIGRATION.md` §4 | Identitas dicatat orisinal dan dilisensikan bersih untuk didistribusikan. |
@@ -542,7 +542,7 @@ Rencana ini menegaskan batas lapisan tanpa mengarang kode baru:
 
 - Aset orisinal dan roster presentasi di `apps/sweeprs-gui/assets/` dan
   `docs/assets/characters/` (master SVG lebih disukai agar ekspor PNG/ICO/ANSI konsisten).
-- Pemilih pose/karakter berbasis state presentasi yang sudah ada di `apps/sweeprs-gui/src/state.rs`
+- Pemilih pose/karakter berbasis state presentasi yang sudah ada di `apps/sweeprs-gui/src/state/mod.rs`
   atau modul app-layer setara.
 - Ekstensi terukur pada `crates/sweeprs-tui/src/mascot.rs` mengikuti preseden ANSI Sweepy.
 - Teks persona di `skills/*/SKILL.md`, prompt MCP, dan dokumentasi.
@@ -707,7 +707,7 @@ Bagian ini sengaja memisahkan fakta repo dari usulan karakter.
 | --- | --- |
 | Domain core vendor-free dan melarang unsafe | [crates/sweeprs-core/src/lib.rs](../crates/sweeprs-core/src/lib.rs), [AGENTS.md](../AGENTS.md) |
 | Tab GUI berjumlah delapan | `GuiTab::ALL` di [crates/sweeprs-gui-core/src/lib.rs](../crates/sweeprs-gui-core/src/lib.rs) |
-| Pose Sweepy dipilih dari state sibuk/selesai | `health_mascot()` di [apps/sweeprs-gui/src/state.rs](../apps/sweeprs-gui/src/state.rs) |
+| Pose Sweepy dipilih dari state sibuk/selesai | `health_mascot()` di [apps/sweeprs-gui/src/state/mod.rs](../apps/sweeprs-gui/src/state/mod.rs) |
 | Hero Health Check memakai bahasa “belum ada yang dipindah/dihapus” | [apps/sweeprs-gui/src/views/health_check.rs](../apps/sweeprs-gui/src/views/health_check.rs) |
 | Seni terminal Sweepy adalah ANSI half-block 16×8 | [crates/sweeprs-tui/src/mascot.rs](../crates/sweeprs-tui/src/mascot.rs) |
 | MCP memiliki 9 tool, 3 resource, 3 prompt | `tool_descriptors()` dan sekitarnya di [crates/sweeprs-mcp/src/protocol.rs](../crates/sweeprs-mcp/src/protocol.rs) |
