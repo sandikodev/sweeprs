@@ -142,6 +142,22 @@ pub(crate) fn measure_wsl_guest_with_runner(
     Ok((bytes, files))
 }
 
+/// Lists one directory inside a WSL distro via `wsl.exe -d <distro> -- ls -1 [-a] <dir>`.
+pub(crate) fn list_wsl_guest_dir_with_runner(
+    runner: &dyn TargetCommandRunner,
+    distro: &str,
+    posix_dir: &str,
+    include_hidden: bool,
+) -> Result<Vec<String>> {
+    let mut args: Vec<&str> = vec!["-d", distro, "--", "ls", "-1"];
+    if include_hidden {
+        args.push("-a");
+    }
+    args.push(posix_dir);
+    let out = runner.run("wsl.exe", &args)?;
+    super::parse_guest_ls(&out)
+}
+
 /// Inspects disk usage inside a WSL distribution via `wsl.exe -d <distro> -- du -sk`.
 pub(crate) fn analyze_wsl_guest_with_runner(
     runner: &dyn TargetCommandRunner,

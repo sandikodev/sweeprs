@@ -203,6 +203,23 @@ pub(crate) fn measure_container_guest_with_runner(
     Ok((bytes, files))
 }
 
+/// Lists one directory inside a container via `<runtime> exec <name> ls -1 [-a] <dir>`.
+pub(crate) fn list_container_guest_dir_with_runner(
+    runner: &dyn TargetCommandRunner,
+    runtime: &str,
+    name: &str,
+    posix_dir: &str,
+    include_hidden: bool,
+) -> Result<Vec<String>> {
+    let mut args: Vec<&str> = vec!["exec", name, "ls", "-1"];
+    if include_hidden {
+        args.push("-a");
+    }
+    args.push(posix_dir);
+    let out = runner.run(runtime, &args)?;
+    super::parse_guest_ls(&out)
+}
+
 /// Inspects disk usage inside a running Docker/Podman container via `<runtime> exec <name> du -sk`.
 pub(crate) fn analyze_container_guest_with_runner(
     runner: &dyn TargetCommandRunner,

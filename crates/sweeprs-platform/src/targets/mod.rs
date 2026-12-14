@@ -505,6 +505,51 @@ pub(crate) fn measure_virtual_guest_spec_with_runner(
     }
 }
 
+/// Parses `ls -1 [-a]` stdout into entry names (excluding `.`/`..`).
+pub(crate) fn parse_guest_ls(output: &CommandOutput) -> Result<Vec<String>> {
+    if !output.success() {
+        return Err(PlatformError::Unsupported(format!(
+            "guest directory listing failed (exit {}): {}",
+            output.status_code,
+            output.stderr.trim()
+        )));
+    }
+    Ok(output
+        .stdout
+        .lines()
+        .map(str::trim)
+        .filter(|name| !name.is_empty() && *name != "." && *name != "..")
+        .map(ToOwned::to_owned)
+        .collect())
+}
+
+/// Lists one guest directory by profile attributes (read-only probe).
+pub(crate) fn list_virtual_guest_dir_with_runner(
+    runner: &dyn TargetCommandRunner,
+    profile: &TargetProfile,
+    posix_dir: &str,
+    include_hidden: bool,
+) -> Result<Vec<String>> {
+    if let (Some(runtime), Some(name)) = (
+        profile.attributes.get("container_runtime"),
+        profile.attributes.get("container_name"),
+    ) {
+        return container::list_container_guest_dir_with_runner(
+            runner,
+            runtime,
+            name,
+            posix_dir,
+            include_hidden,
+        );
+    }
+    if let Some(distro) = profile.attributes.get("wsl_distro_name") {
+        return wsl::list_wsl_guest_dir_with_runner(runner, distro, posix_dir, include_hidden);
+    }
+    Err(PlatformError::Unsupported(
+        "profile is not a virtual container or WSL guest target".to_string(),
+    ))
+}
+
 pub(crate) fn analyze_posix_guest_du<F>(
     request: &AnalyzeRequest,
     profile: &TargetProfile,
@@ -995,6 +1040,7 @@ mod tests {
         du_map: HashMap<String, String>,
         find_files: Vec<String>,
         home_stdout: String,
+        ls_map: HashMap<String, Vec<String>>,
     }
 
     impl TargetCommandRunner for GuestProbeRunner {
@@ -1012,6 +1058,21 @@ mod tests {
                         stdout: self.home_stdout.clone(),
                         stderr: String::new(),
                     }
+                });
+            }
+            if args.contains(&"ls") {
+                let path = args.last().copied().unwrap_or_default();
+                return Ok(match self.ls_map.get(path) {
+                    Some(names) => CommandOutput {
+                        status_code: 0,
+                        stdout: format!("{}\n", names.join("\n")),
+                        stderr: String::new(),
+                    },
+                    None => CommandOutput {
+                        status_code: 1,
+                        stdout: String::new(),
+                        stderr: format!("ls: cannot access '{path}': No such file or directory"),
+                    },
                 });
             }
             if args.contains(&"du") {
@@ -1099,6 +1160,7 @@ mod tests {
                 "c.whl".to_string(),
             ],
             home_stdout: String::new(),
+            ls_map: HashMap::new(),
         });
         let adapter =
             HostPlatformAdapter::for_target_spec_with_runner("docker:web-app", runner).unwrap();
@@ -1148,6 +1210,7 @@ mod tests {
             du_map: HashMap::new(),
             find_files: Vec::new(),
             home_stdout: "/root".to_string(),
+            ls_map: HashMap::new(),
         });
         let adapter =
             HostPlatformAdapter::for_target_spec_with_runner("docker:web-app", runner).unwrap();
@@ -1157,11 +1220,24 @@ mod tests {
     }
 
     #[test]
-    fn wsl_guest_resolve_skips_wildcards_and_host_bridge_paths() {
+    fn wsl_guest_resolve_expands_wildcards_and_skips_host_bridge_paths() {
+        // Discover the guest HOME the adapter will use, then fixture the
+        // guest `ls` listing of `<home>/.cache` accordingly.
+        let probe_adapter = HostPlatformAdapter::for_target_spec("wsl:Ubuntu").unwrap();
+        let probe_profile = PlatformAdapter::detect_profile(&probe_adapter).unwrap();
+        let cache_posix = format!(
+            "{}/.cache",
+            probe_profile.home_dir.to_string_lossy().replace('\\', "/")
+        );
+
         let runner = std::sync::Arc::new(GuestProbeRunner {
             du_map: HashMap::new(),
             find_files: Vec::new(),
             home_stdout: String::new(),
+            ls_map: HashMap::from([(
+                cache_posix,
+                vec!["pip".to_string(), "npm".to_string(), ".hidden".to_string()],
+            )]),
         });
         let adapter =
             HostPlatformAdapter::for_target_spec_with_runner("wsl:Ubuntu", runner).unwrap();
@@ -1174,11 +1250,14 @@ mod tests {
             "${HOME}/.cache/*".to_string(),
         ];
         let resolved = PlatformAdapter::resolve_paths(&adapter, &profile, &rule, false).unwrap();
-        assert_eq!(resolved.len(), 1);
-        assert!(resolved[0]
-            .to_string_lossy()
-            .replace('\\', "/")
-            .ends_with("/.cache/pip"));
+        let resolved_posix: Vec<String> = resolved
+            .iter()
+            .map(|p| p.to_string_lossy().replace('\\', "/"))
+            .collect();
+        assert_eq!(resolved_posix.len(), 2);
+        assert!(resolved_posix.iter().any(|p| p.ends_with("/.cache/pip")));
+        assert!(resolved_posix.iter().any(|p| p.ends_with("/.cache/npm")));
+        assert!(!resolved_posix.iter().any(|p| p.contains(".hidden")));
 
         // Missing guest path measures as an error (engine scan maps it to a skip).
         assert!(adapter

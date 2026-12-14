@@ -570,7 +570,7 @@ impl HostPlatformAdapter {
         include_hidden: bool,
     ) -> Result<Vec<PathBuf>> {
         if targets::is_virtual_guest_profile(profile) {
-            return self.resolve_virtual_guest_paths(profile, rule);
+            return self.resolve_virtual_guest_paths(profile, rule, include_hidden);
         }
         let mut resolved = Vec::new();
         let mut seen = HashSet::new();
@@ -615,15 +615,75 @@ impl HostPlatformAdapter {
         Ok(resolved)
     }
 
+    /// Expands a wildcard POSIX template inside a virtual guest by listing
+    /// each wildcard segment's parent directory via read-only guest probes
+    /// (`ls -1 [-a]`) and matching entry names with [`matches_glob`].
+    /// Literal segments are joined without probing; missing guest
+    /// directories simply yield no candidates for that branch.
+    fn expand_virtual_guest_glob(
+        &self,
+        profile: &TargetProfile,
+        expanded: &Path,
+        include_hidden: bool,
+    ) -> Vec<PathBuf> {
+        let raw = expanded.to_string_lossy().replace('\\', "/");
+        let mut current: Vec<String> = vec!["/".to_string()];
+        for seg in raw.split('/').filter(|s| !s.is_empty()) {
+            if seg.contains('*') || seg.contains('?') {
+                let mut next = Vec::new();
+                for dir in &current {
+                    let names = targets::list_virtual_guest_dir_with_runner(
+                        self.guest_runner(),
+                        profile,
+                        dir,
+                        include_hidden,
+                    )
+                    .unwrap_or_default();
+                    for name in names {
+                        if !include_hidden && !seg.starts_with('.') && name.starts_with('.') {
+                            continue;
+                        }
+                        if matches_glob(seg, &name) {
+                            next.push(if dir == "/" {
+                                format!("/{name}")
+                            } else {
+                                format!("{dir}/{name}")
+                            });
+                        }
+                    }
+                }
+                current = next;
+            } else {
+                current = current
+                    .iter()
+                    .map(|dir| {
+                        if dir == "/" {
+                            format!("/{seg}")
+                        } else {
+                            format!("{dir}/{seg}")
+                        }
+                    })
+                    .collect();
+            }
+            if current.is_empty() {
+                break;
+            }
+        }
+        current.into_iter().map(PathBuf::from).collect()
+    }
+
     /// Resolves rule templates for a virtual guest profile (`docker:` /
     /// `podman:` / `wsl:`) without requiring the paths to exist on the host.
-    /// Wildcard templates are skipped in read-only guest mode (guest glob
-    /// enumeration is not performed); non-existent guest paths are filtered
-    /// later during measurement (`NotFound` skip).
+    /// Non-existent guest paths are filtered later during measurement
+    /// (`NotFound` skip). Wildcard templates expand via guest `ls` probes;
+    /// `exclude_globs`/`min_age_hours` are not evaluated inside the guest in
+    /// this read-only mode (sizes come from guest `du`), and mutations are
+    /// blocked regardless.
     fn resolve_virtual_guest_paths(
         &self,
         profile: &TargetProfile,
         rule: &RuleDefinition,
+        include_hidden: bool,
     ) -> Result<Vec<PathBuf>> {
         let mut resolved = Vec::new();
         let mut seen = HashSet::new();
@@ -632,30 +692,34 @@ impl HostPlatformAdapter {
                 Ok(p) => p,
                 Err(_) => continue,
             };
-            if has_glob_wildcard(&expanded) {
-                continue;
-            }
-            let posix = match targets::validate_guest_posix_path(&expanded) {
-                Ok(p) => p,
-                Err(_) => continue,
+            let candidates = if has_glob_wildcard(&expanded) {
+                self.expand_virtual_guest_glob(profile, &expanded, include_hidden)
+            } else {
+                vec![expanded]
             };
-            let candidate = PathBuf::from(&posix);
-            if is_protected_root(&candidate) {
-                continue;
-            }
-            if enforce_profile_boundary(
-                &candidate,
-                profile,
-                self.allow_wsl_host_bridge,
-                false,
-                false,
-            )
-            .is_err()
-            {
-                continue;
-            }
-            if seen.insert(candidate.clone()) {
-                resolved.push(candidate);
+            for expanded in candidates {
+                let posix = match targets::validate_guest_posix_path(&expanded) {
+                    Ok(p) => p,
+                    Err(_) => continue,
+                };
+                let candidate = PathBuf::from(&posix);
+                if is_protected_root(&candidate) {
+                    continue;
+                }
+                if enforce_profile_boundary(
+                    &candidate,
+                    profile,
+                    self.allow_wsl_host_bridge,
+                    false,
+                    false,
+                )
+                .is_err()
+                {
+                    continue;
+                }
+                if seen.insert(candidate.clone()) {
+                    resolved.push(candidate);
+                }
             }
         }
         Ok(resolved)
