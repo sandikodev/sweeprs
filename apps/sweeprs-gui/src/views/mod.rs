@@ -138,8 +138,11 @@ fn render_sidebar(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
 
         ui.scroll().fill().children(|ui| {
             ui.column().w_fill().gap(SPACE_2).children(|ui| {
+                // IA grouping (ADR 0008 P1-3, visual only — GuiTab order and
+                // ids are unchanged): Clean / Analyze / System, then
+                // Quarantine standalone; Settings is pinned below the scroll.
                 if app.prefs.menu_layout == MenuLayout::Categorized && !collapsed {
-                    sidebar_section_label(ui, "Clean out clutter");
+                    sidebar_section_label(ui, "Clean");
                 }
                 sidebar_nav_btn(
                     app,
@@ -159,6 +162,10 @@ fn render_sidebar(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
                     None,
                     collapsed,
                 );
+
+                if app.prefs.menu_layout == MenuLayout::Categorized && !collapsed {
+                    sidebar_section_label(ui, "Analyze");
+                }
                 sidebar_nav_btn(
                     app,
                     ui,
@@ -179,7 +186,7 @@ fn render_sidebar(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
                 );
 
                 if app.prefs.menu_layout == MenuLayout::Categorized && !collapsed {
-                    sidebar_section_label(ui, "System & recovery");
+                    sidebar_section_label(ui, "System");
                 }
                 // No badge on Startup: a bare entry count there is not
                 // actionable (ADR 0008 badge audit). Quarantine keeps its
@@ -193,6 +200,15 @@ fn render_sidebar(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
                     None,
                     collapsed,
                 );
+                sidebar_nav_btn(
+                    app,
+                    ui,
+                    GuiTab::VirtualTargets,
+                    IconName::Server,
+                    "Virtual Targets",
+                    None,
+                    collapsed,
+                );
                 let q_badge = (q_count > 0).then(|| q_count.to_string());
                 sidebar_nav_btn(
                     app,
@@ -203,30 +219,19 @@ fn render_sidebar(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
                     q_badge.as_deref(),
                     collapsed,
                 );
-
-                if app.prefs.menu_layout == MenuLayout::Categorized && !collapsed {
-                    sidebar_section_label(ui, "Environment");
-                }
-                sidebar_nav_btn(
-                    app,
-                    ui,
-                    GuiTab::VirtualTargets,
-                    IconName::Server,
-                    "Virtual Targets",
-                    None,
-                    collapsed,
-                );
-                sidebar_nav_btn(
-                    app,
-                    ui,
-                    GuiTab::Settings,
-                    IconName::Settings,
-                    "Settings",
-                    None,
-                    collapsed,
-                );
             });
         });
+
+        // Settings pinned at the bottom of the rail (ADR 0008 P1-3).
+        sidebar_nav_btn(
+            app,
+            ui,
+            GuiTab::Settings,
+            IconName::Settings,
+            "Settings",
+            None,
+            collapsed,
+        );
 
         if !collapsed && let Some(boot) = &app.bootstrap {
             let cap = &boot.tray_model.capability;
