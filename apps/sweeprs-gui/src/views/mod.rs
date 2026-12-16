@@ -119,29 +119,25 @@ fn render_sidebar(app: &mut SweeprsApp, ui: &mut Ui<'_>) {
                             .text_color(Color::hex(0xaeb9ca));
                     });
                 }
-                let (_, menu_resp) = ui
-                    .row()
-                    .w(32.0)
-                    .h(32.0)
-                    .p(SPACE_6)
-                    .rounded(6)
-                    .items_center()
-                    .hover(|s| s.bg(Color::hex(0x2f3747)))
-                    .children_with_response(|ui| {
-                        ui.icon(IconName::Menu).text_color(Color::hex(0xe2e8f0));
-                    });
-                if menu_resp.clicked() {
-                    app.prefs.sidebar_collapsed = !app.prefs.sidebar_collapsed;
-                    app.save_preferences();
-                }
-                ui.tooltip(
-                    &menu_resp,
-                    if collapsed {
+                // Real button (P0-1): same hit-activation fix as the nav
+                // rows below — row containers failed to activate collapsed.
+                // Primary variant keeps the icon visible on the dark rail
+                // in both app themes (cpui buttons have no text_color).
+                if ui
+                    .button("Toggle sidebar")
+                    .icon(IconName::Menu)
+                    .primary()
+                    .icon_only()
+                    .tooltip(if collapsed {
                         "Expand sidebar"
                     } else {
                         "Collapse sidebar"
-                    },
-                );
+                    })
+                    .clicked()
+                {
+                    app.prefs.sidebar_collapsed = !app.prefs.sidebar_collapsed;
+                    app.save_preferences();
+                }
             });
 
         ui.scroll().fill().children(|ui| {
@@ -298,59 +294,34 @@ fn sidebar_nav_btn(
     collapsed: bool,
 ) {
     let selected = app.active_tab == tab;
-    let (bg, hover_bg, fg, icon_fg, badge_fg) = if selected {
-        (
-            Color::hex(0xf8fafc),
-            Color::hex(0xf8fafc),
-            Color::hex(0x0f172a),
-            Color::hex(0x0f766e),
-            Color::hex(0x475569),
-        )
-    } else {
-        (
-            Color::hex(0x1f2634),
-            Color::hex(0x2f3747),
-            Color::hex(0xe2e8f0),
-            Color::hex(0xaeb9ca),
-            Color::hex(0xaeb9ca),
-        )
-    };
-
-    let mut row = ui
-        .row()
-        .w_fill()
-        .h(NAV_ROW_H)
-        .gap(SPACE_10)
-        .items_center()
-        .rounded(6)
-        .bg(bg)
-        .hover(|s| s.bg(hover_bg));
+    // Real ui.button hit element (P0-1 fix): row+children_with_response
+    // rows registered hover but not clicks when the rail was collapsed,
+    // in two builds and multiple live sessions. Selection is carried by
+    // the button variant (primary = selected), not a painted container
+    // behind a transparent button, so paint and hit rects coincide.
+    let mut row = ui.row().w_fill().h(NAV_ROW_H).items_center();
     row = if collapsed {
-        // Center the icon by padding, not justify_center: with the fixed
-        // row height the icon is vertically centered by items_center, and
-        // px(SPACE_SM) centers it horizontally in the 36px content box. (Live
-        // testing showed centered-row hit activation failing in the rail;
-        // padding-based centering keeps paint and hit rects identical.)
-        row.px(SPACE_SM).py(0)
+        row.justify_center()
     } else {
-        row.px(SPACE_10).py(7)
+        row.px(SPACE_10)
     };
-    let (_, resp) = row.children_with_response(|ui| {
-        ui.icon(icon).text_color(icon_fg);
-        if !collapsed {
-            ui.text(label).font_bold().text_color(fg).truncate();
+    let mut clicked = false;
+    row.children(|ui| {
+        let mut btn = ui.button(label).icon(icon);
+        btn = if selected { btn.primary() } else { btn.ghost() };
+        if collapsed {
+            btn = btn.icon_only().tooltip(label);
+        } else if badge.is_none() {
+            btn = btn.w_fill();
+        }
+        clicked = btn.clicked();
+        if !collapsed && let Some(b) = badge {
             ui.spacer();
-            if let Some(b) = badge {
-                ui.text(b).text_sm().text_color(badge_fg);
-            }
+            ui.text(b).text_sm().muted();
         }
     });
 
-    if collapsed {
-        ui.tooltip(&resp, label);
-    }
-
-    if resp.clicked() {
+    if clicked {
         app.active_tab = tab;
         if tab == GuiTab::StartupAndApps && app.system_snapshot.is_none() {
             app.request_inspect_system();
